@@ -17,6 +17,7 @@ import { Carregando, ErroCarregamento, EstadoChip, Secao, Titulo, Vazio } from '
 import { useNotificar } from '../../componentes/Notificacoes';
 import { useConfirmar } from '../../componentes/Confirmacao';
 import { ResultadoPremiacoes } from '../../componentes/ResultadoPremiacoes';
+import { DialogoAssociarEvento } from '../../componentes/DialogoAssociarEvento';
 import { estadosEvento, estadosPublicacao, estadosTrabalho, formatarData, rotulo } from '../../utilitarios/rotulos';
 
 interface TrabalhoProgramacao { id: string; titulo: string; aluno: string; orientador: string | null; estado: string; ordem: number | null; sessao: string | null; temArtigo: boolean; temApresentacao: boolean }
@@ -100,10 +101,10 @@ export function DetalheEvento() {
         </Alert>
       )}
 
-      <Secao titulo="Trabalhos e programação" dica="A ordem definida aqui é usada na página pública, no PDF das apresentações e nos anais."
+      <Secao titulo="Trabalhos e programação" dica="A ordem definida aqui é usada na página pública, no PDF das apresentações e nos anais. O ADMIN pode associar qualquer trabalho ao evento, como o orientador."
         acoes={
           <>
-            <Button onClick={() => setExcecao(true)}>Associar trabalho (exceção)</Button>
+            <Button onClick={() => setExcecao(true)}>Associar trabalho</Button>
             <Button variant="contained" disabled={!ordemAlterada} onClick={() => void executar(() => api.put(`/admin/eventos/${id}/programacao`, { trabalhoIds: ordem.map((t) => t.id) }), 'Programação salva.')}>Salvar ordem</Button>
           </>
         }>
@@ -202,7 +203,7 @@ export function DetalheEvento() {
       </Secao>
 
       <DialogoSessao sessao={sessaoEditando} eventoId={id!} aoFechar={(salvou) => { setSessaoEditando(null); if (salvou) void refetch(); }} />
-      <DialogoExcecao aberto={excecao} eventoId={id!} sessoes={data.sessoes} aoFechar={(salvou) => { setExcecao(false); if (salvou) void refetch(); }} />
+      <DialogoAssociarEvento aberto={excecao} eventoId={id!} aoFechar={(salvou) => { setExcecao(false); if (salvou) void refetch(); }} />
     </>
   );
 }
@@ -241,46 +242,3 @@ function DialogoSessao({ sessao, eventoId, aoFechar }: { sessao: Partial<SessaoE
   );
 }
 
-interface TrabalhoAdmin { id: string; titulo: string; aluno: string; evento: string | null }
-
-function DialogoExcecao({ aberto, eventoId, sessoes, aoFechar }: { aberto: boolean; eventoId: string; sessoes: SessaoEvento[]; aoFechar: (salvou: boolean) => void }) {
-  const notificar = useNotificar();
-  const [busca, setBusca] = useState('');
-  const [trabalho, setTrabalho] = useState<TrabalhoAdmin | null>(null);
-  const [sessaoId, setSessaoId] = useState('');
-  const [justificativa, setJustificativa] = useState('');
-  const { data } = useQuery({ queryKey: ['admin', 'trabalhos', busca], queryFn: () => api.get<TrabalhoAdmin[]>(`/admin/trabalhos?busca=${encodeURIComponent(busca)}`), enabled: aberto });
-  const salvar = async () => {
-    try {
-      await api.post(`/admin/trabalhos/${trabalho!.id}/evento`, { eventoId, sessaoId, justificativa });
-      notificar('Trabalho associado ao evento (exceção registrada na auditoria).');
-      aoFechar(true);
-    } catch (e) {
-      notificar(mensagemDeErro(e), 'error');
-    }
-  };
-  return (
-    <Dialog open={aberto} onClose={() => aoFechar(false)} maxWidth="sm" fullWidth>
-      <DialogTitle>Associar trabalho — exceção administrativa</DialogTitle>
-      <DialogContent>
-        <Alert severity="warning" sx={{ mb: 2 }}>Use somente quando o orientador não puder associar (ex.: evento já ocorrido). A justificativa fica registrada.</Alert>
-        <Stack spacing={2}>
-          <Autocomplete options={data ?? []} value={trabalho} onChange={(_, v) => setTrabalho(v)} onInputChange={(_, v) => setBusca(v)} filterOptions={(x) => x}
-            getOptionLabel={(o) => `${o.aluno} — ${o.titulo || 'sem título'}${o.evento ? ` (${o.evento})` : ''}`}
-            renderInput={(p) => <TextField {...p} label="Trabalho (busque por aluno ou título)" />} />
-          {sessoes.length > 0 && (
-            <TextField select SelectProps={{ native: true }} label="Sessão" value={sessaoId} onChange={(e) => setSessaoId(e.target.value)} InputLabelProps={{ shrink: true }}>
-              <option value="">Selecione</option>
-              {sessoes.map((s) => <option key={s.id} value={s.id}>{s.titulo}</option>)}
-            </TextField>
-          )}
-          <TextField label="Justificativa" multiline minRows={2} value={justificativa} onChange={(e) => setJustificativa(e.target.value)} helperText="Mínimo de 10 caracteres." />
-        </Stack>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={() => aoFechar(false)}>Cancelar</Button>
-        <Button variant="contained" disabled={!trabalho || justificativa.trim().length < 10} onClick={() => void salvar()}>Associar</Button>
-      </DialogActions>
-    </Dialog>
-  );
-}

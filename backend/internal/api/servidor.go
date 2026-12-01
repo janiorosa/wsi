@@ -125,7 +125,7 @@ func (s *Servidor) Rotas() http.Handler {
 				r.Put("/premiacoes/{id}", s.h(s.adminAtualizarPremiacao))
 				r.Delete("/premiacoes/{id}", s.h(s.adminRemoverPremiacao))
 				r.Get("/trabalhos", s.h(s.adminListarTrabalhos))
-				r.Post("/trabalhos/{id}/evento", s.h(s.adminAssociarEventoExcecao))
+				r.Post("/trabalhos/{id}/evento", s.h(s.adminAssociarEvento))
 
 				r.Get("/criterios", s.h(s.adminListarCriterios))
 				r.Post("/criterios", s.h(s.adminCriarCriterio))

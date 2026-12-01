@@ -21,6 +21,7 @@ import DrawIcon from '@mui/icons-material/Draw';
 import CampaignIcon from '@mui/icons-material/Campaign';
 import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
+import ArticleIcon from '@mui/icons-material/Article';
 import PersonSearchIcon from '@mui/icons-material/PersonSearch';
 import GavelIcon from '@mui/icons-material/Gavel';
 import AccountCircleIcon from '@mui/icons-material/AccountCircle';
@@ -43,6 +44,7 @@ function itensDoContexto(contexto: string, ehApresentador: boolean): { grupo: st
         { rotulo: 'Painel', para: '/admin', icone: <DashboardIcon /> },
         { rotulo: 'CRIAR EVENTO', para: '/admin/eventos/novo', icone: <AddCircleIcon />, destaque: true },
         { rotulo: 'Eventos', para: '/admin/eventos', icone: <EventIcon /> },
+        { rotulo: 'Trabalhos (TCCs)', para: '/admin/trabalhos', icone: <ArticleIcon /> },
         { rotulo: 'Usuários', para: '/admin/usuarios', icone: <PeopleIcon /> },
         { rotulo: 'Docentes pendentes', para: '/admin/usuarios?perfil=PENDENTE', icone: <HowToRegIcon /> },
         { rotulo: 'Orientações', para: '/admin/orientacoes', icone: <GroupsIcon /> },

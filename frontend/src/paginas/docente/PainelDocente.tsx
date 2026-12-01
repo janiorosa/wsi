@@ -1,6 +1,6 @@
 import { Link as RouterLink } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Chip, List, ListItemButton, ListItemText, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, List, ListItemButton, ListItemText, Stack, Typography } from '@mui/material';
 import FactCheckIcon from '@mui/icons-material/FactCheck';
 import SchoolIcon from '@mui/icons-material/School';
 import DrawIcon from '@mui/icons-material/Draw';
@@ -11,7 +11,7 @@ import { CartaoResumo, Carregando, ErroCarregamento, EstadoChip, Grade, Secao, T
 import { useSessao } from '../../sessao/SessaoContexto';
 import { estadosTrabalho, rotulo } from '../../utilitarios/rotulos';
 import { FormularioAvaliacao } from './FormularioAvaliacao';
-import type { EventoVotacao } from './Premiacoes';
+import { MAXIMO_VOTOS, titulosVotados, useVotacoes } from './Premiacoes';
 
 export interface ItemAvaliacao { trabalhoId: string; titulo: string; aluno: string; evento: string | null; dataEvento: string | null; papel: string; estadoAvaliacao: string; nota: string | null; estadoTrabalho: string }
 export interface ItemATA { ataId: string; trabalhoId: string; titulo: string; aluno: string; evento: string; estado: string; posicaoAtual: number; minhaOrdem: number; meuRotulo: string; jaAssinei: boolean; minhaVez: boolean; aguardando: string; totalSignatarios: number }
@@ -21,7 +21,7 @@ interface Painel { avaliacoesPendentes: ItemAvaliacao[]; avaliacoesConcluidas: n
 export function PainelDocente() {
   const { sessao } = useSessao();
   const { data, isLoading, error } = useQuery({ queryKey: ['docente', 'painel'], queryFn: () => api.get<Painel>('/docente/painel'), refetchInterval: 20000 });
-  const { data: votacoes } = useQuery({ queryKey: ['docente', 'premiacoes'], queryFn: () => api.get<EventoVotacao[]>('/docente/premiacoes') });
+  const { data: votacoes } = useVotacoes();
   const premiacoesAbertas = (votacoes ?? []).reduce((n, e) => n + e.premiacoes.length, 0);
   const votosPendentes = (votacoes ?? []).reduce((n, e) => n + e.premiacoes.filter((p) => p.meusVotos.length === 0).length, 0);
   return (
@@ -57,6 +57,30 @@ export function PainelDocente() {
               data.avaliacoesPendentes.map((a) => <FormularioAvaliacao key={a.trabalhoId} trabalhoId={a.trabalhoId} compacto />)
             )}
           </Secao>
+          {premiacoesAbertas > 0 && (
+            <Secao titulo="Meus votos nas premiações" dica="Você vota em até dois trabalhos por premiação e pode trocar os votos enquanto a votação estiver aberta."
+              acoes={<Button component={RouterLink} to="/docente/premiacoes" startIcon={<EmojiEventsIcon />}>Votar / alterar votos</Button>}>
+              {(votacoes ?? []).map((e) => (
+                <Box key={e.id} sx={{ mb: 2 }}>
+                  {(votacoes ?? []).length > 1 && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{e.nome} {e.edicao}</Typography>}
+                  <List dense disablePadding>
+                    {e.premiacoes.map((p) => {
+                      const votados = titulosVotados(e, p);
+                      return (
+                        <ListItemButton key={p.id} component={RouterLink} to="/docente/premiacoes" sx={{ borderRadius: 2 }}>
+                          <ListItemText
+                            primary={<Stack direction="row" spacing={1} alignItems="center"><EmojiEventsIcon color="warning" fontSize="small" /><strong>{p.nome}</strong>
+                              <Chip size="small" variant="outlined" label={`${votados.length} de ${MAXIMO_VOTOS}`} /></Stack>}
+                            secondary={votados.length ? votados.map((t) => `“${t.titulo}”`).join(' · ') : 'Você ainda não votou nesta premiação.'}
+                          />
+                        </ListItemButton>
+                      );
+                    })}
+                  </List>
+                </Box>
+              ))}
+            </Secao>
+          )}
           <Grade>
             <CartaoResumo titulo="Avaliações pendentes" valor={data.avaliacoesPendentes.length} icone={<FactCheckIcon />} para="/docente/avaliar" alerta={data.avaliacoesPendentes.length > 0} />
             <CartaoResumo titulo="Avaliações concluídas" valor={data.avaliacoesConcluidas} icone={<FactCheckIcon />} para="/docente/avaliar" />

@@ -33,6 +33,8 @@
 | 28 | Anais começam com capa, folha de rosto e editorial gerados em LaTeX (`anais/abertura.tex.tmpl`); organizadores = apresentadores; editorial cita os premiados e o(s) trabalho(s) de maior nota final (sem imprimir a nota); número da edição (`eventos.numero_edicao`) obrigatório | Modelo dos Anais do V WSI (2025). Trechos específicos de uma edição (palestras, datas de vários dias) foram omitidos do texto padrão |
 | 29 | Docentes da banca baixam a ATA original e a versão com as assinaturas já coletadas a qualquer momento; o orientador baixa também a declaração gerada | Definição do responsável |
 | 30 | Aspas retas (`"`) viram `\textquotedbl{}` no LaTeX | Com o babel em português, `"a`/`"o` virariam ª/º em títulos |
+| 31 | O ADMIN associa qualquer trabalho a um evento com as mesmas regras do orientador (página “Trabalhos (TCCs)” e página do evento); justificativa somente para evento já ocorrido ou fechado (exceção auditada) | Definição do responsável |
+| 32 | Votação em duas etapas: lista das premiações do evento (com os votos do docente) → escolha dos TCCs da premiação; o painel do docente mostra “Meus votos” após as avaliações | Definição do responsável |
 | 24 | Primeiro acesso por nome completo + e-mail + matrícula/SIAPE, sem códigos; “esqueci a senha” = ADMIN redefine o acesso | Definição do responsável. Risco aceito: quem conhecer os três dados de uma conta **ainda sem senha** pode criá-la. Mitigação: só contas sem senha, bloqueio após 5 erros, auditoria. A tabela `tokens_conta` permanece no banco, sem uso |
 
 ## Pendências de definição (não inventadas)

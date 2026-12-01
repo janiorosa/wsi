@@ -655,8 +655,12 @@ func associarEvento(ctx context.Context, tx pgx.Tx, trabalhoID, eventoID, sessao
 	return err
 }
 
-// POST /admin/trabalhos/{id}/evento — exceção administrativa para evento já ocorrido, com justificativa registrada.
-func (s *Servidor) adminAssociarEventoExcecao(w http.ResponseWriter, r *http.Request) error {
+// POST /admin/trabalhos/{id}/evento {eventoId, sessaoId, justificativa}
+// O ADMIN associa qualquer trabalho a um evento, com as mesmas regras do orientador (evento futuro
+// e recebendo trabalhos). Para evento já ocorrido ou fechado, é uma exceção administrativa:
+// exige justificativa (mínimo 10 caracteres), registrada no trabalho e na auditoria.
+// eventoId vazio remove o trabalho do evento.
+func (s *Servidor) adminAssociarEvento(w http.ResponseWriter, r *http.Request) error {
 	id := chi.URLParam(r, "id")
 	var req struct {
 		EventoID      string `json:"eventoId"`
@@ -666,29 +670,62 @@ func (s *Servidor) adminAssociarEventoExcecao(w http.ResponseWriter, r *http.Req
 	if err := lerJSON(r, &req); err != nil {
 		return err
 	}
-	if len(strings.TrimSpace(req.Justificativa)) < 10 {
+	req.Justificativa = strings.TrimSpace(req.Justificativa)
+	if req.Justificativa != "" && len([]rune(req.Justificativa)) < 10 {
 		return erroCampo("justificativa", "Descreva a justificativa da exceção (mínimo 10 caracteres).")
 	}
 	ses := sessaoDe(r)
-	tx, err := s.pool.Begin(r.Context())
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(context.Background())
-	if err := associarEvento(r.Context(), tx, id, req.EventoID, req.SessaoID, ses.UsuarioID, false); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT id FROM trabalhos WHERE id = $1 FOR UPDATE`, id); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(r.Context(), `UPDATE trabalhos SET excecao_evento_passado = $2 WHERE id = $1`, id, strings.TrimSpace(req.Justificativa)); err != nil {
+	excecao := false
+	if req.EventoID != "" {
+		var aceita bool
+		err := tx.QueryRow(ctx, `SELECT e.estado NOT IN ('rascunho', 'encerrado', 'publicado') AND
+			(COALESCE(se.data, e.data_apresentacao) + COALESCE(se.horario, e.horario_apresentacao)) > (now() AT TIME ZONE 'America/Sao_Paulo')
+			FROM eventos e LEFT JOIN sessoes_evento se ON se.id::text = $2 AND se.evento_id = e.id
+			WHERE e.id::text = $1`, req.EventoID, req.SessaoID).Scan(&aceita)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return erroNaoEncontrado("Evento não encontrado.")
+		}
+		if err != nil {
+			return err
+		}
+		if !aceita {
+			if req.Justificativa == "" {
+				return erroCampo("justificativa", "Este evento já ocorreu ou não está recebendo trabalhos: informe uma justificativa (mínimo 10 caracteres) para associar como exceção administrativa.")
+			}
+			excecao = true
+		}
+	}
+	if err := associarEvento(ctx, tx, id, req.EventoID, req.SessaoID, ses.UsuarioID, false); err != nil {
 		return err
 	}
-	if err := s.auditar(r.Context(), tx, r, "associar_evento_excecao", "trabalho", id,
-		map[string]any{"evento": req.EventoID, "sessao": req.SessaoID, "justificativa": req.Justificativa}); err != nil {
+	justificativa := ""
+	if excecao {
+		justificativa = req.Justificativa
+	}
+	if _, err := tx.Exec(ctx, `UPDATE trabalhos SET excecao_evento_passado = $2 WHERE id = $1`, id, justificativa); err != nil {
 		return err
 	}
-	if err := tx.Commit(r.Context()); err != nil {
+	acao := "admin_associar_evento"
+	if excecao {
+		acao = "associar_evento_excecao"
+	}
+	if err := s.auditar(ctx, tx, r, acao, "trabalho", id,
+		map[string]any{"evento": req.EventoID, "sessao": req.SessaoID, "justificativa": justificativa}); err != nil {
 		return err
 	}
-	return responderOK(w, map[string]bool{"ok": true})
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	return responderOK(w, map[string]bool{"ok": true, "excecao": excecao})
 }
 
 // ---------------------------------------------------------------------

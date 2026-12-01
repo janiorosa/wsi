@@ -874,7 +874,7 @@ paths:
   /admin/trabalhos:
     get:
       tags: [admin]
-      summary: "Acompanhamento de trabalhos (sem notas, avaliações ou ATAs)"
+      summary: "Lista de trabalhos com o evento atual (?busca=, ?semEvento=1); sem notas, avaliações ou ATAs"
       security:
         - sessao: []
       responses:
@@ -887,7 +887,7 @@ paths:
   /admin/trabalhos/{id}/evento:
     post:
       tags: [admin]
-      summary: "Exceção: associa trabalho a evento já ocorrido (justificativa obrigatória)"
+      summary: "Associa qualquer trabalho a evento {eventoId, sessaoId, justificativa} com as regras do orientador; evento já ocorrido/fechado exige justificativa (exceção); eventoId vazio remove do evento"
       parameters:
         - name: id
           in: path

@@ -15,6 +15,7 @@ import { FormularioEvento } from './paginas/admin/FormularioEvento';
 import { DetalheEvento } from './paginas/admin/DetalheEvento';
 import { Usuarios } from './paginas/admin/Usuarios';
 import { Orientacoes } from './paginas/admin/Orientacoes';
+import { Trabalhos } from './paginas/admin/Trabalhos';
 import { Criterios } from './paginas/admin/Criterios';
 import { Configuracoes } from './paginas/admin/Configuracoes';
 import { Tarefas } from './paginas/admin/Tarefas';
@@ -57,6 +58,7 @@ export function App() {
         <Route path="eventos/:id/editar" element={<FormularioEvento />} />
         <Route path="usuarios" element={<Usuarios />} />
         <Route path="orientacoes" element={<Orientacoes />} />
+        <Route path="trabalhos" element={<Trabalhos />} />
         <Route path="criterios" element={<Criterios />} />
         <Route path="configuracoes" element={<Configuracoes />} />
         <Route path="tarefas" element={<Tarefas />} />

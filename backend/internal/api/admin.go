@@ -337,10 +337,14 @@ func (s *Servidor) adminListarAuditoria(w http.ResponseWriter, r *http.Request) 
 // GET /admin/trabalhos?busca= — acompanhamento de trabalhos (sem notas, avaliações ou ATAs).
 func (s *Servidor) adminListarTrabalhos(w http.ResponseWriter, r *http.Request) error {
 	busca := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("busca")))
-	rows, err := s.pool.Query(r.Context(), `SELECT t.id::text, t.titulo, a.nome_completo, o.nome_completo, e.nome, t.estado, t.excecao_evento_passado
+	semEvento := r.URL.Query().Get("semEvento") == "1"
+	rows, err := s.pool.Query(r.Context(), `SELECT t.id::text, t.titulo, a.nome_completo, o.nome_completo, e.id::text, e.nome, se.titulo, t.estado,
+		t.excecao_evento_passado, EXISTS(SELECT 1 FROM atas WHERE trabalho_id = t.id AND estado <> 'cancelada')
 		FROM trabalhos t JOIN usuarios a ON a.id = t.aluno_id LEFT JOIN usuarios o ON o.id = t.orientador_id LEFT JOIN eventos e ON e.id = t.evento_id
+		LEFT JOIN sessoes_evento se ON se.id = t.sessao_id
 		WHERE t.estado <> 'cancelado' AND ($1 = '' OR lower(t.titulo) LIKE '%' || $1 || '%' OR lower(a.nome_completo) LIKE '%' || $1 || '%')
-		ORDER BY a.nome_completo LIMIT 50`, busca)
+		  AND (NOT $2 OR t.evento_id IS NULL)
+		ORDER BY a.nome_completo LIMIT 200`, busca, semEvento)
 	if err != nil {
 		return err
 	}
@@ -350,14 +354,17 @@ func (s *Servidor) adminListarTrabalhos(w http.ResponseWriter, r *http.Request) 
 		Titulo     string  `json:"titulo"`
 		Aluno      string  `json:"aluno"`
 		Orientador *string `json:"orientador"`
+		EventoID   *string `json:"eventoId"`
 		Evento     *string `json:"evento"`
+		Sessao     *string `json:"sessao"`
 		Estado     string  `json:"estado"`
 		Excecao    string  `json:"excecaoEventoPassado"`
+		PossuiATA  bool    `json:"possuiAta"`
 	}
 	itens := []trabalho{}
 	for rows.Next() {
 		var t trabalho
-		if err := rows.Scan(&t.ID, &t.Titulo, &t.Aluno, &t.Orientador, &t.Evento, &t.Estado, &t.Excecao); err != nil {
+		if err := rows.Scan(&t.ID, &t.Titulo, &t.Aluno, &t.Orientador, &t.EventoID, &t.Evento, &t.Sessao, &t.Estado, &t.Excecao, &t.PossuiATA); err != nil {
 			return err
 		}
 		itens = append(itens, t)

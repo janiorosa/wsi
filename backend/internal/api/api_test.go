@@ -429,7 +429,27 @@ func TestAssociacaoSomenteAEventoFuturo(t *testing.T) {
 	if status, _ := s.admin.req("POST", "/admin/trabalhos/"+trabalhoID+"/evento", map[string]string{"eventoId": passado, "justificativa": "curta"}); status != 400 {
 		t.Fatal("exceção administrativa exige justificativa")
 	}
+	if status, _ := s.admin.req("POST", "/admin/trabalhos/"+trabalhoID+"/evento", map[string]string{"eventoId": passado}); status != 400 {
+		t.Fatal("evento passado sem justificativa deveria ser recusado também para o ADMIN")
+	}
 	s.admin.ok("POST", "/admin/trabalhos/"+trabalhoID+"/evento", map[string]string{"eventoId": passado, "justificativa": "Defesa remarcada por motivo de saúde"})
+	var excecao string
+	s.a.pool.QueryRow(context.Background(), `SELECT excecao_evento_passado FROM trabalhos WHERE id = $1`, trabalhoID).Scan(&excecao)
+	if excecao == "" {
+		t.Fatal("a justificativa da exceção deveria ficar registrada no trabalho")
+	}
+	// ADMIN associa qualquer trabalho a evento futuro como o orientador, sem justificativa.
+	s.admin.ok("POST", "/admin/trabalhos/"+trabalhoID+"/evento", map[string]string{"eventoId": s.eventoID})
+	s.a.pool.QueryRow(context.Background(), `SELECT excecao_evento_passado FROM trabalhos WHERE id = $1`, trabalhoID).Scan(&excecao)
+	if excecao != "" {
+		t.Fatal("associação normal não é exceção")
+	}
+	trabalhos := lista(s.admin.ok("GET", "/admin/trabalhos?busca=datas", nil))
+	if len(trabalhos) != 1 || m(trabalhos[0])["eventoId"] != s.eventoID {
+		t.Fatalf("lista de trabalhos do ADMIN deveria mostrar o evento: %v", trabalhos)
+	}
+	// Remover do evento.
+	s.admin.ok("POST", "/admin/trabalhos/"+trabalhoID+"/evento", map[string]string{"eventoId": ""})
 }
 
 func TestFluxoCompletoDeAvaliacaoEAssinaturas(t *testing.T) {

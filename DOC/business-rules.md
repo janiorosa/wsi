@@ -15,7 +15,7 @@
 - Ao mudar o orientador, os trabalhos em andamento **sem ATA** passam a ter o novo orientador como integrante da banca.
 
 ## Eventos e trabalhos
-- O orientador só associa o trabalho a evento (ou sessão) cuja apresentação **ainda não aconteceu** e que esteja recebendo trabalhos (não rascunho, encerrado ou publicado). O ADMIN pode abrir uma exceção, com justificativa registrada.
+- O orientador só associa o trabalho a evento (ou sessão) cuja apresentação **ainda não aconteceu** e que esteja recebendo trabalhos (não rascunho, encerrado ou publicado). O **ADMIN** também associa (ou remove) qualquer trabalho a um evento, com as mesmas regras; para evento já ocorrido ou fechado, abre uma exceção com justificativa registrada.
 - Cada trabalho tem **um único evento atual**, o que torna impossível a ambiguidade entre eventos. Se o evento tiver sessões, a sessão é obrigatória.
 - Um trabalho em andamento por aluno. Título e resumo são obrigatórios para a submissão completa; o link do Overleaf é opcional.
 - Artigo e apresentação são enviados de forma independente, e **todas as versões ficam guardadas**.
@@ -56,6 +56,7 @@
 
 ## Premiações
 - O ADMIN cadastra premiações por evento. Todo evento já nasce com o **“Prêmio Destaque: Reconhecendo a Excelência Acadêmica”**.
+- A tela de votação lista primeiro todas as premiações do evento (com os votos já dados); o docente escolhe uma premiação e, entre todos os TCCs do evento, vota. O painel inicial do docente mostra, depois das avaliações, “Meus votos” (premiação → títulos votados).
 - Todo DOCENTE com acesso ao sistema vota em **até dois trabalhos por premiação** (trabalhos do evento, não cancelados). Os votos podem ser retirados ou trocados enquanto o evento não estiver “Rascunho” nem “Publicado”.
 - APRESENTADORES do evento e ADMIN veem a contagem. O mais votado ganha; em empate, **todos os empatados** são premiados.
 
