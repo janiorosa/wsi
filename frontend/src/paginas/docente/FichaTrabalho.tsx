@@ -1,19 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link as RouterLink, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Alert, Autocomplete, Box, Button, Chip, FormControlLabel, IconButton, Link, List, ListItem, ListItemText, MenuItem, Stack, Switch,
+  Alert, Box, Button, Chip, FormControlLabel, IconButton, Link, List, ListItem, ListItemText, MenuItem, Stack, Switch,
   Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import DeleteIcon from '@mui/icons-material/Delete';
-import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
-import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import DescriptionIcon from '@mui/icons-material/Description';
 import { api, mensagemDeErro, urlApi } from '../../api/cliente';
-import type { ArquivoTrabalho, DocenteResumo, Evento, EventoTrabalho, Parecer, ResumoATA, ResumoDeclaracao, SessaoEvento } from '../../api/tipos';
+import type { ArquivoTrabalho, Evento, EventoTrabalho, Parecer, ResumoATA, ResumoDeclaracao, SessaoEvento } from '../../api/tipos';
 import { Carregando, ErroCarregamento, EstadoChip, Secao, Titulo, Vazio } from '../../componentes/Comuns';
 import { PainelAssinaturaATA } from '../../componentes/PainelAssinaturaATA';
+import { DefinirBanca } from '../../componentes/DefinirBanca';
 import { AcompanharTarefa } from '../../componentes/AcompanharTarefa';
 import { useNotificar } from '../../componentes/Notificacoes';
 import { useConfirmar } from '../../componentes/Confirmacao';
@@ -142,7 +141,10 @@ export function FichaTrabalho() {
               Nota final (média simples dos avaliadores): <strong>{data.notaFinalPrevia}</strong> — <strong>{data.aprovadoPrevio ? 'Aprovado' : 'Reprovado'}</strong> (mínimo para aprovação: 60,00)
             </Alert>
           )}
-          {orientador && !data.ata && <DefinirBanca trabalhoId={data.trabalho.id} banca={data.banca} aoSalvar={() => void refetch()} />}
+          {orientador && !data.ata && (
+            <DefinirBanca contexto="docente" trabalhoId={data.trabalho.id} orientadorId={data.banca.find((m) => m.papel === 'orientador')?.docenteId}
+              examinadores={data.banca.filter((m) => m.papel === 'examinador').map((m) => ({ id: m.docenteId, nome: m.nome }))} aoSalvar={() => void refetch()} />
+          )}
           {data.papeis.banca && (
             <Button sx={{ mt: 2 }} variant="contained" component={RouterLink} to={`/docente/avaliar/${data.trabalho.id}`}>AVALIAR este trabalho</Button>
           )}
@@ -263,48 +265,6 @@ function AssociarEvento({ trabalhoId, atual, aoSalvar }: { trabalhoId: string; a
         try { await api.put(`/docente/trabalhos/${trabalhoId}/evento`, { eventoId, sessaoId }); notificar('Trabalho associado ao evento.'); aoSalvar(); } catch (e) { notificar(mensagemDeErro(e), 'error'); }
       }}>{atual ? 'Alterar evento' : 'Associar ao evento'}</Button>
     </Stack>
-  );
-}
-
-function DefinirBanca({ trabalhoId, banca, aoSalvar }: { trabalhoId: string; banca: Membro[]; aoSalvar: () => void }) {
-  const notificar = useNotificar();
-  const { data: docentes } = useQuery({ queryKey: ['docente', 'docentes'], queryFn: () => api.get<DocenteResumo[]>('/docente/docentes') });
-  const orientadorId = banca.find((m) => m.papel === 'orientador')?.docenteId;
-  const [escolhidos, setEscolhidos] = useState<DocenteResumo[]>([]);
-  useEffect(() => {
-    setEscolhidos(banca.filter((m) => m.papel === 'examinador').map((m) => ({ id: m.docenteId, nome: m.nome })));
-  }, [banca]);
-  const mover = (i: number, d: number) => {
-    const n = [...escolhidos];
-    const j = i + d;
-    if (j < 0 || j >= n.length) return;
-    [n[i], n[j]] = [n[j], n[i]];
-    setEscolhidos(n);
-  };
-  return (
-    <Box>
-      <Typography fontWeight={700} sx={{ mb: 1 }}>Designar examinadores (na ordem: Examinador 1, 2, ...)</Typography>
-      <Autocomplete multiple options={(docentes ?? []).filter((d) => d.id !== orientadorId)} value={escolhidos} onChange={(_, v) => setEscolhidos(v)}
-        isOptionEqualToValue={(a, b) => a.id === b.id} getOptionLabel={(o) => o.nome} filterSelectedOptions
-        renderInput={(p) => <TextField {...p} label="Docentes examinadores" placeholder="Digite o nome" />} />
-      {escolhidos.length > 1 && (
-        <List dense>
-          {escolhidos.map((d, i) => (
-            <ListItem key={d.id} secondaryAction={
-              <>
-                <IconButton size="small" aria-label="Subir" disabled={i === 0} onClick={() => mover(i, -1)}><ArrowUpwardIcon fontSize="small" /></IconButton>
-                <IconButton size="small" aria-label="Descer" disabled={i === escolhidos.length - 1} onClick={() => mover(i, 1)}><ArrowDownwardIcon fontSize="small" /></IconButton>
-              </>
-            }>
-              <ListItemText primary={`Examinador ${i + 1}: ${d.nome}`} />
-            </ListItem>
-          ))}
-        </List>
-      )}
-      <Button sx={{ mt: 1 }} variant="contained" disabled={escolhidos.length === 0} onClick={async () => {
-        try { await api.put(`/docente/trabalhos/${trabalhoId}/banca`, { examinadores: escolhidos.map((d) => d.id) }); notificar('Banca salva.'); aoSalvar(); } catch (e) { notificar(mensagemDeErro(e), 'error'); }
-      }}>Salvar banca</Button>
-    </Box>
   );
 }
 

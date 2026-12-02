@@ -452,6 +452,34 @@ func TestAssociacaoSomenteAEventoFuturo(t *testing.T) {
 	s.admin.ok("POST", "/admin/trabalhos/"+trabalhoID+"/evento", map[string]string{"eventoId": ""})
 }
 
+func TestAdminDefineBancaComoOrientador(t *testing.T) {
+	s := novoCenario(t)
+	_, trabalhoID := s.novoTrabalho("Aluno Banca Admin", s.ex1ID)
+	// Docente que não é orientador continua sem permissão.
+	if status, _ := s.ex1.req("PUT", "/docente/trabalhos/"+trabalhoID+"/banca", map[string]any{"examinadores": []string{s.ex2ID}}); status != 403 {
+		t.Fatalf("somente o orientador (ou o ADMIN) define a banca: %d", status)
+	}
+	if status, _ := s.admin.req("PUT", "/admin/trabalhos/"+trabalhoID+"/banca", map[string]any{"examinadores": []string{s.orientadorID}}); status != 400 {
+		t.Fatal("o orientador já integra a banca e não pode ser examinador")
+	}
+	s.admin.ok("PUT", "/admin/trabalhos/"+trabalhoID+"/banca", map[string]any{"examinadores": []string{s.ex2ID, s.ex1ID}})
+	trabalhos := lista(s.admin.ok("GET", "/admin/trabalhos?busca=banca%20admin", nil))
+	if len(trabalhos) != 1 {
+		t.Fatalf("esperado 1 trabalho, encontrados %d", len(trabalhos))
+	}
+	ex := lista(m(trabalhos[0])["examinadores"])
+	if len(ex) != 2 || m(ex[0])["id"] != s.ex2ID || m(ex[1])["id"] != s.ex1ID {
+		t.Fatalf("banca deveria seguir a ordem definida pelo ADMIN: %v", ex)
+	}
+	// O examinador designado pelo ADMIN passa a ter a avaliação pendente.
+	if status, _ := s.ex2.req("GET", "/docente/avaliacoes/"+trabalhoID, nil); status != 200 {
+		t.Fatalf("examinador designado pelo ADMIN deveria acessar a avaliação: %d", status)
+	}
+	if len(lista(s.admin.ok("GET", "/admin/docentes", nil))) < 4 {
+		t.Fatal("ADMIN deveria listar os docentes para compor a banca")
+	}
+}
+
 func TestFluxoCompletoDeAvaliacaoEAssinaturas(t *testing.T) {
 	exigirQPDF(t)
 	s := novoCenario(t)

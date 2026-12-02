@@ -338,8 +338,11 @@ func (s *Servidor) adminListarAuditoria(w http.ResponseWriter, r *http.Request) 
 func (s *Servidor) adminListarTrabalhos(w http.ResponseWriter, r *http.Request) error {
 	busca := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("busca")))
 	semEvento := r.URL.Query().Get("semEvento") == "1"
-	rows, err := s.pool.Query(r.Context(), `SELECT t.id::text, t.titulo, a.nome_completo, o.nome_completo, e.id::text, e.nome, se.titulo, t.estado,
-		t.excecao_evento_passado, EXISTS(SELECT 1 FROM atas WHERE trabalho_id = t.id AND estado <> 'cancelada')
+	rows, err := s.pool.Query(r.Context(), `SELECT t.id::text, t.titulo, a.nome_completo, t.orientador_id::text, o.nome_completo, e.id::text, e.nome, se.titulo, t.estado,
+		t.excecao_evento_passado, EXISTS(SELECT 1 FROM atas WHERE trabalho_id = t.id AND estado <> 'cancelada'),
+		COALESCE((SELECT json_agg(json_build_object('id', mb.docente_id::text, 'nome', u.nome_completo) ORDER BY mb.ordem)::text
+		          FROM membros_banca mb JOIN usuarios u ON u.id = mb.docente_id
+		          WHERE mb.trabalho_id = t.id AND mb.situacao = 'ativo' AND mb.papel = 'examinador'), '[]')
 		FROM trabalhos t JOIN usuarios a ON a.id = t.aluno_id LEFT JOIN usuarios o ON o.id = t.orientador_id LEFT JOIN eventos e ON e.id = t.evento_id
 		LEFT JOIN sessoes_evento se ON se.id = t.sessao_id
 		WHERE t.estado <> 'cancelado' AND ($1 = '' OR lower(t.titulo) LIKE '%' || $1 || '%' OR lower(a.nome_completo) LIKE '%' || $1 || '%')
@@ -350,23 +353,27 @@ func (s *Servidor) adminListarTrabalhos(w http.ResponseWriter, r *http.Request) 
 	}
 	defer rows.Close()
 	type trabalho struct {
-		ID         string  `json:"id"`
-		Titulo     string  `json:"titulo"`
-		Aluno      string  `json:"aluno"`
-		Orientador *string `json:"orientador"`
-		EventoID   *string `json:"eventoId"`
-		Evento     *string `json:"evento"`
-		Sessao     *string `json:"sessao"`
-		Estado     string  `json:"estado"`
-		Excecao    string  `json:"excecaoEventoPassado"`
-		PossuiATA  bool    `json:"possuiAta"`
+		ID           string          `json:"id"`
+		Titulo       string          `json:"titulo"`
+		Aluno        string          `json:"aluno"`
+		OrientadorID *string         `json:"orientadorId"`
+		Orientador   *string         `json:"orientador"`
+		EventoID     *string         `json:"eventoId"`
+		Evento       *string         `json:"evento"`
+		Sessao       *string         `json:"sessao"`
+		Estado       string          `json:"estado"`
+		Excecao      string          `json:"excecaoEventoPassado"`
+		PossuiATA    bool            `json:"possuiAta"`
+		Examinadores json.RawMessage `json:"examinadores"` // [{id, nome}] na ordem da banca
 	}
 	itens := []trabalho{}
 	for rows.Next() {
 		var t trabalho
-		if err := rows.Scan(&t.ID, &t.Titulo, &t.Aluno, &t.Orientador, &t.EventoID, &t.Evento, &t.Sessao, &t.Estado, &t.Excecao, &t.PossuiATA); err != nil {
+		var examinadores string
+		if err := rows.Scan(&t.ID, &t.Titulo, &t.Aluno, &t.OrientadorID, &t.Orientador, &t.EventoID, &t.Evento, &t.Sessao, &t.Estado, &t.Excecao, &t.PossuiATA, &examinadores); err != nil {
 			return err
 		}
+		t.Examinadores = json.RawMessage(examinadores)
 		itens = append(itens, t)
 	}
 	if err := rows.Err(); err != nil {

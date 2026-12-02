@@ -874,7 +874,7 @@ paths:
   /admin/trabalhos:
     get:
       tags: [admin]
-      summary: "Lista de trabalhos com o evento atual (?busca=, ?semEvento=1); sem notas, avaliações ou ATAs"
+      summary: "Lista de trabalhos com o evento atual e os examinadores da banca (?busca=, ?semEvento=1); sem notas, avaliações ou ATAs"
       security:
         - sessao: []
       responses:
@@ -896,6 +896,38 @@ paths:
       security:
         - sessao: []
           csrf: []
+      responses:
+        '200': {description: Sucesso}
+        default:
+          description: Erro
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Erro'}
+  /admin/trabalhos/{id}/banca:
+    put:
+      tags: [admin]
+      summary: "Designa os examinadores {examinadores: [docenteId, ...]} de qualquer trabalho, com as regras do orientador (o orientador integra a banca; bloqueado após a ATA)"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      security:
+        - sessao: []
+          csrf: []
+      responses:
+        '200': {description: Sucesso}
+        default:
+          description: Erro
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Erro'}
+  /admin/docentes:
+    get:
+      tags: [admin]
+      summary: "Lista docentes (id, nome) para compor a banca"
+      security:
+        - sessao: []
       responses:
         '200': {description: Sucesso}
         default:

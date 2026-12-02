@@ -2,10 +2,12 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"wsi/internal/notas"
 	"wsi/internal/regras"
@@ -471,6 +473,29 @@ func (s *Servidor) docenteDefinirBanca(w http.ResponseWriter, r *http.Request) e
 	if err != nil {
 		return err
 	}
+	return s.definirBanca(w, r, id, acesso.OrientadorID)
+}
+
+// PUT /admin/trabalhos/{id}/banca {examinadores} — o ADMIN designa a banca de qualquer trabalho,
+// com as mesmas regras do orientador (o orientador do trabalho integra a banca automaticamente).
+func (s *Servidor) adminDefinirBanca(w http.ResponseWriter, r *http.Request) error {
+	id := chi.URLParam(r, "id")
+	var orientadorID *string
+	err := s.pool.QueryRow(r.Context(), `SELECT orientador_id::text FROM trabalhos WHERE id = $1`, id).Scan(&orientadorID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return erroNaoEncontrado("Trabalho não encontrado.")
+	}
+	if err != nil {
+		return err
+	}
+	if orientadorID == nil {
+		return erroConflito("O trabalho ainda não possui orientador. Defina o orientador antes de designar a banca.")
+	}
+	return s.definirBanca(w, r, id, *orientadorID)
+}
+
+// definirBanca aplica a banca (orientador + examinadores na ordem informada). Usado pelo orientador e pelo ADMIN.
+func (s *Servidor) definirBanca(w http.ResponseWriter, r *http.Request, id, orientadorID string) error {
 	var req struct {
 		Examinadores []string `json:"examinadores"`
 	}
@@ -483,7 +508,7 @@ func (s *Servidor) docenteDefinirBanca(w http.ResponseWriter, r *http.Request) e
 	if len(req.Examinadores) > 10 {
 		return erroCampo("examinadores", "Número de examinadores acima do permitido.")
 	}
-	vistos := map[string]bool{acesso.OrientadorID: true}
+	vistos := map[string]bool{orientadorID: true}
 	for _, d := range req.Examinadores {
 		if vistos[d] {
 			return erroCampo("examinadores", "Um mesmo docente não pode aparecer duas vezes na banca (o orientador já faz parte dela).")
@@ -538,7 +563,7 @@ func (s *Servidor) docenteDefinirBanca(w http.ResponseWriter, r *http.Request) e
 	// Garante o orientador na banca (ordem 0).
 	if _, err := tx.Exec(ctx, `INSERT INTO membros_banca (trabalho_id, docente_id, papel, ordem, obrigatorio, designado_por)
 		SELECT $1, $2, 'orientador', 0, true, $2
-		WHERE NOT EXISTS (SELECT 1 FROM membros_banca WHERE trabalho_id = $1 AND docente_id = $2 AND situacao = 'ativo')`, id, acesso.OrientadorID); err != nil {
+		WHERE NOT EXISTS (SELECT 1 FROM membros_banca WHERE trabalho_id = $1 AND docente_id = $2 AND situacao = 'ativo')`, id, orientadorID); err != nil {
 		return err
 	}
 	for i, d := range req.Examinadores {

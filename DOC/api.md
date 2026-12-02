@@ -46,7 +46,7 @@ As gerações devolvem `202 {tarefaId}`; o andamento é consultado em `GET /tare
 | saúde | `GET /saude` |
 | autenticação/conta | `/auth/*`, `/conta` |
 | público | `/publico/eventos`, `/publico/eventos/{slug}`, `/publico/publicacoes/{id}/arquivo` |
-| admin | `/admin/painel`, `/admin/usuarios`, `/admin/docentes/{id}/aprovar|rejeitar`, `/admin/vinculos`, `/admin/eventos`, `/admin/eventos/{id}/premiacoes`, `/admin/premiacoes/{id}`, `/admin/sessoes`, `/admin/trabalhos`, `/admin/criterios`, `/admin/configuracoes`, `/admin/tarefas`, `/admin/auditoria` |
+| admin | `/admin/painel`, `/admin/usuarios`, `/admin/docentes/{id}/aprovar|rejeitar`, `/admin/vinculos`, `/admin/eventos`, `/admin/eventos/{id}/premiacoes`, `/admin/premiacoes/{id}`, `/admin/sessoes`, `/admin/trabalhos` (evento e banca), `/admin/docentes`, `/admin/criterios`, `/admin/configuracoes`, `/admin/tarefas`, `/admin/auditoria` |
 | docente | `/docente/painel`, `/docente/orientandos`, `/docente/trabalhos/{id}` (evento, banca, critérios, ATA), `/docente/avaliacoes`, `/docente/avaliacoes/{trabalhoId}/parecer`, `/docente/premiacoes` (votos), `/docente/atas` |
 | apresentador | `/apresentador/eventos`, `/apresentador/eventos/{id}/publicacoes`, `/apresentador/publicacoes/{id}/publicar` |
 | aluno | `/aluno/painel`, `/aluno/trabalho`, `/aluno/trabalho/arquivos/{tipo}`, `/aluno/orientador`, `/aluno/declaracao/*` |

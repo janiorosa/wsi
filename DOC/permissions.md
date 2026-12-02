@@ -33,7 +33,7 @@ O ADMIN **não** recebe acesso automático às ATAs nem às declarações. Um ev
 
 ## Ações por perfil
 
-- **ADMIN**: eventos, sessões, apresentadores, programação, usuários, aprovação de docentes, redefinição de acesso (exceto da própria conta), perfis ADMIN/DOCENTE (nunca em conta de aluno; o último ADMIN não pode ser removido), vínculos, critérios gerais, dados institucionais, fila de documentos, auditoria, associação de qualquer trabalho a evento (página “Trabalhos (TCCs)”) e exceção de evento passado.
+- **ADMIN**: eventos, sessões, apresentadores, programação, usuários, aprovação de docentes, redefinição de acesso (exceto da própria conta), perfis ADMIN/DOCENTE (nunca em conta de aluno; o último ADMIN não pode ser removido), vínculos, critérios gerais, dados institucionais, fila de documentos, auditoria, associação de qualquer trabalho a evento e designação da banca de qualquer trabalho (página “Trabalhos (TCCs)”, mesmas regras do orientador) e exceção de evento passado.
 - **DOCENTE (orientador do trabalho)**: associar evento futuro, definir banca, critérios extras, reabrir avaliação, gerar, regenerar ou reiniciar a ATA e baixar a declaração assinada.
 - **DOCENTE (membro da banca)**: avaliar (nota e parecer), baixar a ATA original/parcial e assinar na sua vez.
 - **DOCENTE (qualquer)**: votar em até dois trabalhos por premiação dos eventos em votação.

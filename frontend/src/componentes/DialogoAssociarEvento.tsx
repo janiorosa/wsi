@@ -10,7 +10,9 @@ export interface TrabalhoAdmin {
   id: string;
   titulo: string;
   aluno: string;
+  orientadorId: string | null;
   orientador: string | null;
+  examinadores: { id: string; nome: string }[];
   eventoId: string | null;
   evento: string | null;
   sessao: string | null;
