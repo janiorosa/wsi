@@ -480,6 +480,55 @@ func TestAdminDefineBancaComoOrientador(t *testing.T) {
 	}
 }
 
+func TestAdminReabreAvaliacaoETrocaBancaComATA(t *testing.T) {
+	s := novoCenario(t)
+	_, trabalhoID := s.novoTrabalho("Aluno Reabertura", s.ex1ID)
+	s.avaliar(s.orientador, trabalhoID, 90, 90)
+	resp := m(s.avaliar(s.ex1, trabalhoID, 80, 80))
+	if resp["ataId"] == nil {
+		t.Fatalf("a ATA deveria ser colocada na fila: %v", resp)
+	}
+	s.simularGeracaoATA(trabalhoID)
+	// O orientador não reabre com ATA ativa; o ADMIN reabre e a ATA é cancelada.
+	if status, _ := s.orientador.req("POST", "/docente/trabalhos/"+trabalhoID+"/avaliacoes/"+s.ex1ID+"/reabrir", map[string]string{"motivo": "Nota errada"}); status != 409 {
+		t.Fatalf("orientador não deveria reabrir com ATA ativa: %d", status)
+	}
+	if status, _ := s.admin.req("POST", "/admin/trabalhos/"+trabalhoID+"/avaliacoes/"+s.ex1ID+"/reabrir", map[string]string{"motivo": ""}); status != 400 {
+		t.Fatal("reabertura exige motivo")
+	}
+	r := m(s.admin.ok("POST", "/admin/trabalhos/"+trabalhoID+"/avaliacoes/"+s.ex1ID+"/reabrir", map[string]string{"motivo": "Nota digitada errada"}))
+	if r["ataCancelada"] != true {
+		t.Fatalf("a ATA ativa deveria ser cancelada: %v", r)
+	}
+	var ativas int
+	s.a.pool.QueryRow(context.Background(), `SELECT count(*) FROM atas WHERE trabalho_id = $1 AND estado <> 'cancelada'`, trabalhoID).Scan(&ativas)
+	if ativas != 0 {
+		t.Fatal("não deveria restar ATA ativa")
+	}
+	membros := lista(m(s.admin.ok("GET", "/admin/trabalhos/"+trabalhoID+"/avaliacoes", nil))["membros"])
+	for _, mb := range membros {
+		if m(mb)["docenteId"] == s.ex1ID && m(mb)["estado"] != "rascunho" {
+			t.Fatalf("avaliação reaberta deveria voltar a pendente (rascunho): %v", mb)
+		}
+	}
+	if tela := m(s.ex1.ok("GET", "/docente/avaliacoes/"+trabalhoID, nil)); tela["podeEditar"] != true {
+		t.Fatalf("o examinador deveria poder editar e enviar de novo: %v", tela["podeEditar"])
+	}
+	// Banca trocada pelo ADMIN mesmo com avaliação já enviada (a do orientador continua).
+	s.avaliar(s.ex1, trabalhoID, 85, 85)
+	s.admin.ok("PUT", "/admin/trabalhos/"+trabalhoID+"/banca", map[string]any{"examinadores": []string{s.ex2ID}, "motivo": "Examinador substituído"})
+	var restantes int
+	s.a.pool.QueryRow(context.Background(), `SELECT count(*) FROM avaliacoes WHERE trabalho_id = $1 AND avaliador_id = $2`, trabalhoID, s.ex1ID).Scan(&restantes)
+	if restantes != 0 {
+		t.Fatal("a avaliação do examinador removido deveria ser descartada")
+	}
+	// O orientador continua sem poder remover examinador que já enviou a avaliação.
+	s.avaliar(s.ex2, trabalhoID, 70, 70)
+	if status, _ := s.orientador.req("PUT", "/docente/trabalhos/"+trabalhoID+"/banca", map[string]any{"examinadores": []string{s.ex1ID}}); status != 409 {
+		t.Fatalf("orientador não remove examinador com avaliação enviada: %d", status)
+	}
+}
+
 func TestFluxoCompletoDeAvaliacaoEAssinaturas(t *testing.T) {
 	exigirQPDF(t)
 	s := novoCenario(t)

@@ -3,11 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import { Alert, Box, Button, Card, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography } from '@mui/material';
 import EventIcon from '@mui/icons-material/Event';
 import GroupsIcon from '@mui/icons-material/Groups';
-import { api } from '../../api/cliente';
+import { api, mensagemDeErro } from '../../api/cliente';
+import { useNotificar } from '../../componentes/Notificacoes';
+import { useConfirmar } from '../../componentes/Confirmacao';
 import { Carregando, ErroCarregamento, EstadoChip, Titulo, Vazio } from '../../componentes/Comuns';
 import { DialogoAssociarEvento, type TrabalhoAdmin } from '../../componentes/DialogoAssociarEvento';
 import { DefinirBanca } from '../../componentes/DefinirBanca';
-import { estadosTrabalho, rotulo } from '../../utilitarios/rotulos';
+import { estadosAvaliacao, estadosTrabalho, rotulo } from '../../utilitarios/rotulos';
 
 // Todos os TCCs: o ADMIN associa qualquer trabalho a um evento e designa a banca (como o orientador).
 export function Trabalhos() {
@@ -49,10 +51,10 @@ export function Trabalhos() {
                   <TableCell><EstadoChip estado={t.estado} rotulo={rotulo(estadosTrabalho, t.estado)} /></TableCell>
                   <TableCell align="right">
                     <Stack direction="row" spacing={1} justifyContent="flex-end">
-                    <Tooltip title={t.possuiAta ? 'O trabalho já possui ATA: o orientador precisa reiniciar o processo da ATA para alterar a banca.' : !t.orientadorId ? 'O trabalho ainda não possui orientador.' : ''}>
+                    <Tooltip title={!t.orientadorId ? 'O trabalho ainda não possui orientador.' : 'Banca, situação das avaliações e reabertura'}>
                       <span>
-                        <Button size="small" variant={t.examinadores.length ? 'outlined' : 'contained'} startIcon={<GroupsIcon />} disabled={t.possuiAta || !t.orientadorId} onClick={() => setBanca(t)}>
-                          {t.examinadores.length ? 'Alterar banca' : 'Definir banca'}
+                        <Button size="small" variant={t.examinadores.length ? 'outlined' : 'contained'} startIcon={<GroupsIcon />} disabled={!t.orientadorId} onClick={() => setBanca(t)}>
+                          {t.examinadores.length ? 'Banca e avaliações' : 'Definir banca'}
                         </Button>
                       </span>
                     </Tooltip>
@@ -71,19 +73,83 @@ export function Trabalhos() {
           </Table>
         </Box></Card>
       ))}
-      <Dialog open={!!banca} onClose={() => setBanca(null)} maxWidth="sm" fullWidth>
-        <DialogTitle>Banca avaliadora</DialogTitle>
-        {banca && (
-          <DialogContent>
-            <Typography variant="body2" sx={{ mb: 1 }}><strong>{banca.aluno}</strong> — {banca.titulo || 'sem título'}</Typography>
-            <Alert severity="info" sx={{ mb: 2 }}>O orientador ({banca.orientador}) integra a banca automaticamente. Escolha os examinadores.</Alert>
-            <DefinirBanca contexto="admin" trabalhoId={banca.id} orientadorId={banca.orientadorId} examinadores={banca.examinadores}
-              aoSalvar={() => { setBanca(null); void refetch(); }} />
-          </DialogContent>
-        )}
-        <DialogActions><Button onClick={() => setBanca(null)}>Fechar</Button></DialogActions>
-      </Dialog>
+      {banca && <DialogoBancaAdmin trabalho={banca} aoFechar={(alterou) => { setBanca(null); if (alterou) void refetch(); }} />}
       <DialogoAssociarEvento aberto={!!editando} trabalho={editando} aoFechar={(salvou) => { setEditando(null); if (salvou) void refetch(); }} />
     </>
+  );
+}
+
+interface MembroAvaliacao { docenteId: string; nome: string; papel: 'orientador' | 'examinador'; ordem: number; estado: 'pendente' | 'rascunho' | 'finalizada'; enviadaEm: string }
+
+// O ADMIN vê a situação das avaliações (sem notas), reabre qualquer avaliação enviada e altera a banca
+// em qualquer situação. Se houver ATA (mesmo assinada), ela é cancelada e precisará ser gerada de novo.
+function DialogoBancaAdmin({ trabalho, aoFechar }: { trabalho: TrabalhoAdmin; aoFechar: (alterou: boolean) => void }) {
+  const notificar = useNotificar();
+  const confirmar = useConfirmar();
+  const [alterou, setAlterou] = useState(false);
+  const [motivo, setMotivo] = useState('');
+  const { data, refetch } = useQuery({
+    queryKey: ['admin', 'trabalhos', trabalho.id, 'avaliacoes'],
+    queryFn: () => api.get<{ possuiAta: boolean; membros: MembroAvaliacao[] }>(`/admin/trabalhos/${trabalho.id}/avaliacoes`),
+  });
+  const avisoATA = 'A ATA atual será cancelada (inclusive as assinaturas já enviadas) e precisará ser gerada novamente pelo orientador.';
+  const reabrir = async (m: MembroAvaliacao) => {
+    const r = await confirmar({
+      titulo: 'Reabrir avaliação',
+      mensagem: <>Reabrir a avaliação de <strong>{m.nome}</strong>? Ela volta a ficar pendente e o docente precisará enviá-la novamente. {data?.possuiAta && <strong>{avisoATA}</strong>}</>,
+      pedirMotivo: 'Motivo da reabertura', confirmar: 'Reabrir', perigoso: !!data?.possuiAta,
+    });
+    if (!r.confirmado) return;
+    try {
+      await api.post(`/admin/trabalhos/${trabalho.id}/avaliacoes/${m.docenteId}/reabrir`, { motivo: r.motivo });
+      notificar('Avaliação reaberta: o docente precisa enviá-la novamente.');
+      setAlterou(true);
+      void refetch();
+    } catch (e) { notificar(mensagemDeErro(e), 'error'); }
+  };
+  return (
+    <Dialog open onClose={() => aoFechar(alterou)} maxWidth="md" fullWidth>
+      <DialogTitle>Banca e avaliações</DialogTitle>
+      <DialogContent dividers>
+        <Typography variant="body2" sx={{ mb: 2 }}><strong>{trabalho.aluno}</strong> — {trabalho.titulo || 'sem título'}</Typography>
+        <Typography fontWeight={700} sx={{ mb: 1 }}>Avaliações</Typography>
+        {!data ? <Carregando /> : data.membros.length === 0 ? <Vazio>Banca ainda não designada.</Vazio> : (
+          <Box sx={{ overflowX: 'auto', mb: 3 }}>
+            <Table size="small">
+              <TableHead><TableRow><TableCell>Membro</TableCell><TableCell>Papel</TableCell><TableCell>Avaliação</TableCell><TableCell /></TableRow></TableHead>
+              <TableBody>
+                {data.membros.map((m) => (
+                  <TableRow key={m.docenteId}>
+                    <TableCell>{m.nome}</TableCell>
+                    <TableCell>{m.papel === 'orientador' ? 'Orientador' : `Examinador ${m.ordem}`}</TableCell>
+                    <TableCell>
+                      <EstadoChip estado={m.estado} rotulo={rotulo(estadosAvaliacao, m.estado)} />
+                      {m.enviadaEm && <Typography variant="caption" display="block">enviada em {m.enviadaEm}</Typography>}
+                    </TableCell>
+                    <TableCell align="right">
+                      {m.estado === 'finalizada' && <Button size="small" onClick={() => void reabrir(m)}>Reabrir</Button>}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Box>
+        )}
+        <Alert severity="info" sx={{ mb: 2 }}>
+          O orientador ({trabalho.orientador}) integra a banca automaticamente. Ao remover um examinador que já enviou a avaliação, essa avaliação é descartada (a nota fica registrada na auditoria).
+        </Alert>
+        {data?.possuiAta && (
+          <>
+            <Alert severity="warning" sx={{ mb: 2 }}>{avisoATA}</Alert>
+            <TextField fullWidth size="small" label="Motivo da alteração da banca" value={motivo} onChange={(e) => setMotivo(e.target.value)}
+              helperText="Obrigatório quando já existe ATA (mínimo de 5 caracteres)." sx={{ mb: 2 }} />
+          </>
+        )}
+        <DefinirBanca contexto="admin" trabalhoId={trabalho.id} orientadorId={trabalho.orientadorId} examinadores={trabalho.examinadores}
+          motivo={motivo} desabilitado={!!data?.possuiAta && motivo.trim().length < 5}
+          aoSalvar={() => aoFechar(true)} />
+      </DialogContent>
+      <DialogActions><Button onClick={() => aoFechar(alterou)}>Fechar</Button></DialogActions>
+    </Dialog>
   );
 }

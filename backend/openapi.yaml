@@ -906,9 +906,50 @@ paths:
   /admin/trabalhos/{id}/banca:
     put:
       tags: [admin]
-      summary: "Designa os examinadores {examinadores: [docenteId, ...]} de qualquer trabalho, com as regras do orientador (o orientador integra a banca; bloqueado após a ATA)"
+      summary: "Designa os examinadores {examinadores: [docenteId, ...], motivo} de qualquer trabalho em qualquer situação (o orientador integra a banca); se houver ATA, exige motivo e a cancela; avaliação enviada de examinador removido é descartada"
       parameters:
         - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      security:
+        - sessao: []
+          csrf: []
+      responses:
+        '200': {description: Sucesso}
+        default:
+          description: Erro
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Erro'}
+  /admin/trabalhos/{id}/avaliacoes:
+    get:
+      tags: [admin]
+      summary: "Membros da banca e situação de cada avaliação (pendente, rascunho, finalizada), sem notas; possuiAta"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      security:
+        - sessao: []
+      responses:
+        '200': {description: Sucesso}
+        default:
+          description: Erro
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Erro'}
+  /admin/trabalhos/{id}/avaliacoes/{avaliadorId}/reabrir:
+    post:
+      tags: [admin]
+      summary: "Reabre a avaliação enviada de qualquer membro da banca {motivo}; volta a pendente; cancela a ATA ativa, se houver"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+        - name: avaliadorId
           in: path
           required: true
           schema: {type: string}

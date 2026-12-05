@@ -127,6 +127,8 @@ func (s *Servidor) Rotas() http.Handler {
 				r.Get("/trabalhos", s.h(s.adminListarTrabalhos))
 				r.Post("/trabalhos/{id}/evento", s.h(s.adminAssociarEvento))
 				r.Put("/trabalhos/{id}/banca", s.h(s.adminDefinirBanca))
+				r.Get("/trabalhos/{id}/avaliacoes", s.h(s.adminListarAvaliacoes))
+				r.Post("/trabalhos/{id}/avaliacoes/{avaliadorId}/reabrir", s.h(s.adminReabrirAvaliacao))
 				r.Get("/docentes", s.h(s.listarDocentesAprovados))
 
 				r.Get("/criterios", s.h(s.adminListarCriterios))

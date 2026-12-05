@@ -214,26 +214,14 @@ func (s *Servidor) docenteReiniciarATA(w http.ResponseWriter, r *http.Request) e
 		return err
 	}
 	defer tx.Rollback(context.Background())
-	var ataID, estado string
-	var chaveAssinado, chaveOriginal *string
-	err = tx.QueryRow(ctx, `UPDATE atas SET estado = 'cancelada', motivo_cancelamento = $2
-		WHERE trabalho_id = $1 AND estado <> 'cancelada'
-		RETURNING id::text, (SELECT estado FROM atas WHERE trabalho_id = $1 AND estado <> 'cancelada'), chave_assinado, chave_original`,
-		id, strings.TrimSpace(req.Motivo)).Scan(&ataID, &estado, &chaveAssinado, &chaveOriginal)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return erroNaoEncontrado("Não há ATA ativa para reiniciar.")
-	}
+	cancelada, err := cancelarATAAtiva(ctx, tx, id, req.Motivo)
 	if err != nil {
 		return err
 	}
-	// Tarefas pendentes dessa ATA deixam de ser processadas.
-	if _, err := tx.Exec(ctx, `UPDATE tarefas_documentos SET estado = 'falhou', erro = 'ATA cancelada', concluido_em = now()
-		WHERE tipo = 'gerar_ata' AND entidade_id = $1 AND estado = 'pendente'`, ataID); err != nil {
-		return err
+	if cancelada == nil {
+		return erroNaoEncontrado("Não há ATA ativa para reiniciar.")
 	}
-	if _, err := tx.Exec(ctx, `UPDATE atas SET chave_assinado = NULL WHERE id = $1`, ataID); err != nil {
-		return err
-	}
+	ataID, estado := cancelada.ID, cancelada.EstadoAnterior
 	resposta := map[string]string{"ataCancelada": ataID}
 	if _, err := regras.RecalcularEstadoTrabalho(ctx, tx, id, ses.UsuarioID, "Processo da ATA reiniciado: "+req.Motivo); err != nil {
 		return err
@@ -252,15 +240,52 @@ func (s *Servidor) docenteReiniciarATA(w http.ResponseWriter, r *http.Request) e
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	// Versões assinadas não são mantidas; o original da ATA cancelada também é descartado.
-	if chaveAssinado != nil {
-		s.arm.Remover(*chaveAssinado)
-	}
-	if chaveOriginal != nil {
-		s.arm.Remover(*chaveOriginal)
-	}
+	s.removerArquivosATA(cancelada)
 	s.fila.Notificar()
 	return responderOK(w, resposta)
+}
+
+// ataCancelada: dados da ATA cancelada; os arquivos são removidos somente após o commit.
+type ataCancelada struct {
+	ID, EstadoAnterior           string
+	ChaveAssinado, ChaveOriginal *string
+}
+
+// cancelarATAAtiva cancela a ATA ativa do trabalho, se houver (nil quando não há), e as tarefas pendentes de geração.
+func cancelarATAAtiva(ctx context.Context, tx pgx.Tx, trabalhoID, motivo string) (*ataCancelada, error) {
+	var a ataCancelada
+	err := tx.QueryRow(ctx, `UPDATE atas SET estado = 'cancelada', motivo_cancelamento = $2
+		WHERE trabalho_id = $1 AND estado <> 'cancelada'
+		RETURNING id::text, (SELECT estado FROM atas WHERE trabalho_id = $1 AND estado <> 'cancelada'), chave_assinado, chave_original`,
+		trabalhoID, strings.TrimSpace(motivo)).Scan(&a.ID, &a.EstadoAnterior, &a.ChaveAssinado, &a.ChaveOriginal)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	// Tarefas pendentes dessa ATA deixam de ser processadas.
+	if _, err := tx.Exec(ctx, `UPDATE tarefas_documentos SET estado = 'falhou', erro = 'ATA cancelada', concluido_em = now()
+		WHERE tipo = 'gerar_ata' AND entidade_id = $1 AND estado = 'pendente'`, a.ID); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE atas SET chave_assinado = NULL WHERE id = $1`, a.ID); err != nil {
+		return nil, err
+	}
+	return &a, nil
+}
+
+// removerArquivosATA: versões assinadas não são mantidas; o original da ATA cancelada também é descartado.
+func (s *Servidor) removerArquivosATA(a *ataCancelada) {
+	if a == nil {
+		return
+	}
+	if a.ChaveAssinado != nil {
+		s.arm.Remover(*a.ChaveAssinado)
+	}
+	if a.ChaveOriginal != nil {
+		s.arm.Remover(*a.ChaveOriginal)
+	}
 }
 
 // ---------------------------------------------------------------------

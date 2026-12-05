@@ -9,8 +9,10 @@ import { useNotificar } from './Notificacoes';
 
 // Designação dos examinadores (o orientador integra a banca automaticamente).
 // Usado pelo orientador (contexto 'docente') e pelo ADMIN (contexto 'admin').
-export function DefinirBanca({ contexto, trabalhoId, orientadorId, examinadores, aoSalvar }: {
+// `motivo` (somente ADMIN) é registrado na auditoria; `desabilitado` bloqueia o salvamento (ex.: motivo obrigatório não informado).
+export function DefinirBanca({ contexto, trabalhoId, orientadorId, examinadores, aoSalvar, motivo, desabilitado }: {
   contexto: 'docente' | 'admin'; trabalhoId: string; orientadorId?: string | null; examinadores: DocenteResumo[]; aoSalvar: () => void;
+  motivo?: string; desabilitado?: boolean;
 }) {
   const notificar = useNotificar();
   const { data: docentes } = useQuery({ queryKey: [contexto, 'docentes'], queryFn: () => api.get<DocenteResumo[]>(`/${contexto}/docentes`) });
@@ -47,8 +49,8 @@ export function DefinirBanca({ contexto, trabalhoId, orientadorId, examinadores,
           ))}
         </List>
       )}
-      <Button sx={{ mt: 1 }} variant="contained" disabled={escolhidos.length === 0} onClick={async () => {
-        try { await api.put(`/${contexto}/trabalhos/${trabalhoId}/banca`, { examinadores: escolhidos.map((d) => d.id) }); notificar('Banca salva.'); aoSalvar(); } catch (e) { notificar(mensagemDeErro(e), 'error'); }
+      <Button sx={{ mt: 1 }} variant="contained" disabled={escolhidos.length === 0 || desabilitado} onClick={async () => {
+        try { await api.put(`/${contexto}/trabalhos/${trabalhoId}/banca`, { examinadores: escolhidos.map((d) => d.id), motivo }); notificar('Banca salva.'); aoSalvar(); } catch (e) { notificar(mensagemDeErro(e), 'error'); }
       }}>Salvar banca</Button>
     </Box>
   );

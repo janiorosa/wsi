@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -473,11 +474,12 @@ func (s *Servidor) docenteDefinirBanca(w http.ResponseWriter, r *http.Request) e
 	if err != nil {
 		return err
 	}
-	return s.definirBanca(w, r, id, acesso.OrientadorID)
+	return s.definirBanca(w, r, id, acesso.OrientadorID, false)
 }
 
-// PUT /admin/trabalhos/{id}/banca {examinadores} — o ADMIN designa a banca de qualquer trabalho,
-// com as mesmas regras do orientador (o orientador do trabalho integra a banca automaticamente).
+// PUT /admin/trabalhos/{id}/banca {examinadores, motivo} — o ADMIN designa a banca de qualquer trabalho
+// (o orientador do trabalho integra a banca automaticamente) em qualquer situação: a ATA ativa, se houver,
+// é cancelada, e examinadores removidos podem ter avaliação já enviada (ela é descartada e fica na auditoria).
 func (s *Servidor) adminDefinirBanca(w http.ResponseWriter, r *http.Request) error {
 	id := chi.URLParam(r, "id")
 	var orientadorID *string
@@ -491,13 +493,15 @@ func (s *Servidor) adminDefinirBanca(w http.ResponseWriter, r *http.Request) err
 	if orientadorID == nil {
 		return erroConflito("O trabalho ainda não possui orientador. Defina o orientador antes de designar a banca.")
 	}
-	return s.definirBanca(w, r, id, *orientadorID)
+	return s.definirBanca(w, r, id, *orientadorID, true)
 }
 
 // definirBanca aplica a banca (orientador + examinadores na ordem informada). Usado pelo orientador e pelo ADMIN.
-func (s *Servidor) definirBanca(w http.ResponseWriter, r *http.Request, id, orientadorID string) error {
+// admin=true dispensa as travas de ATA gerada e de avaliação finalizada (ver adminDefinirBanca).
+func (s *Servidor) definirBanca(w http.ResponseWriter, r *http.Request, id, orientadorID string, admin bool) error {
 	var req struct {
 		Examinadores []string `json:"examinadores"`
+		Motivo       string   `json:"motivo"`
 	}
 	if err := lerJSON(r, &req); err != nil {
 		return err
@@ -529,7 +533,7 @@ func (s *Servidor) definirBanca(w http.ResponseWriter, r *http.Request, id, orie
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM atas WHERE trabalho_id = $1 AND estado <> 'cancelada')`, id).Scan(&possuiATA); err != nil {
 		return err
 	}
-	if possuiATA {
+	if possuiATA && !admin {
 		return erroConflito("A banca não pode ser alterada após a geração da ATA. Reinicie o processo da ATA, se necessário.")
 	}
 	for _, d := range req.Examinadores {
@@ -541,19 +545,44 @@ func (s *Servidor) definirBanca(w http.ResponseWriter, r *http.Request, id, orie
 			return erroCampo("examinadores", "Todos os examinadores devem ser DOCENTES aprovados.")
 		}
 	}
-	// Examinadores removidos: não podem ter avaliação finalizada.
-	var finalizadosRemovidos int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM membros_banca mb JOIN avaliacoes a ON a.trabalho_id = mb.trabalho_id AND a.avaliador_id = mb.docente_id
+	// Examinadores removidos: para o orientador, não podem ter avaliação finalizada. O ADMIN pode removê-los
+	// mesmo assim; as avaliações enviadas são descartadas e as notas ficam registradas na auditoria.
+	descartadas := map[string]any{}
+	rows, err := tx.Query(ctx, `SELECT mb.docente_id::text, COALESCE(a.nota_calculada::text, '') FROM membros_banca mb
+		JOIN avaliacoes a ON a.trabalho_id = mb.trabalho_id AND a.avaliador_id = mb.docente_id
 		WHERE mb.trabalho_id = $1 AND mb.situacao = 'ativo' AND mb.papel = 'examinador' AND a.estado = 'finalizada'
-		  AND NOT (mb.docente_id::text = ANY($2::text[]))`, id, req.Examinadores).Scan(&finalizadosRemovidos); err != nil {
+		  AND NOT (mb.docente_id::text = ANY($2::text[]))`, id, req.Examinadores)
+	if err != nil {
 		return err
 	}
-	if finalizadosRemovidos > 0 {
+	for rows.Next() {
+		var docente, nota string
+		if err := rows.Scan(&docente, &nota); err != nil {
+			rows.Close()
+			return err
+		}
+		descartadas[docente] = nota
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(descartadas) > 0 && !admin {
 		return erroConflito("Um examinador que já finalizou a avaliação não pode ser removido. Reabra a avaliação antes.")
+	}
+	var cancelada *ataCancelada
+	if possuiATA {
+		motivo := strings.TrimSpace(req.Motivo)
+		if utf8.RuneCountInString(motivo) < 5 {
+			return erroCampo("motivo", "Informe o motivo da alteração da banca: a ATA atual será cancelada.")
+		}
+		if cancelada, err = cancelarATAAtiva(ctx, tx, id, "Banca alterada pelo ADMIN: "+motivo); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM avaliacoes a USING membros_banca mb
 		WHERE mb.trabalho_id = $1 AND mb.situacao = 'ativo' AND mb.papel = 'examinador' AND a.trabalho_id = mb.trabalho_id
-		  AND a.avaliador_id = mb.docente_id AND a.estado = 'rascunho' AND NOT (mb.docente_id::text = ANY($2::text[]))`, id, req.Examinadores); err != nil {
+		  AND a.avaliador_id = mb.docente_id AND NOT (mb.docente_id::text = ANY($2::text[]))`, id, req.Examinadores); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE membros_banca SET situacao = 'removido' WHERE trabalho_id = $1 AND papel = 'examinador' AND situacao = 'ativo'
@@ -584,13 +613,24 @@ func (s *Servidor) definirBanca(w http.ResponseWriter, r *http.Request, id, orie
 	if _, err := regras.RecalcularEstadoTrabalho(ctx, tx, id, ses.UsuarioID, "Banca designada"); err != nil {
 		return err
 	}
-	if err := s.auditar(ctx, tx, r, "definir_banca", "trabalho", id, map[string]any{"examinadores": req.Examinadores}); err != nil {
+	dados := map[string]any{"examinadores": req.Examinadores}
+	if strings.TrimSpace(req.Motivo) != "" {
+		dados["motivo"] = strings.TrimSpace(req.Motivo)
+	}
+	if len(descartadas) > 0 {
+		dados["avaliacoesDescartadas"] = descartadas
+	}
+	if cancelada != nil {
+		dados["ataCancelada"], dados["estadoAnteriorATA"] = cancelada.ID, cancelada.EstadoAnterior
+	}
+	if err := s.auditar(ctx, tx, r, "definir_banca", "trabalho", id, dados); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	return responderOK(w, map[string]bool{"ok": true})
+	s.removerArquivosATA(cancelada)
+	return responderOK(w, map[string]any{"ok": true, "ataCancelada": cancelada != nil})
 }
 
 // POST /docente/trabalhos/{id}/criterios {nome, descricao} — critério extra (0 a 100, sem peso).

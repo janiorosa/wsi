@@ -5,7 +5,7 @@
 - Docente se cadastra livremente, mas o perfil DOCENTE só existe após a **aprovação do ADMIN**. Antes disso, o docente vê apenas “aguardando aprovação”.
 - ADMIN cadastra alunos, docentes (já aprovados, com opção de também serem ADMIN) e administradores. A matrícula/SIAPE é obrigatória. A pessoa cria a própria senha no **Primeiro acesso**.
 - O docente pode cadastrar um aluno de forma simplificada (nome, e-mail e matrícula obrigatórios). O aluno é vinculado como orientando e cria a senha no Primeiro acesso.
-- **Primeiro acesso**: a pessoa informa nome completo, e-mail e matrícula/SIAPE (comparação sem diferenciar maiúsculas, acentos, espaços extras, pontuação e zeros à esquerda) e cria a senha. Só vale para contas **sem senha**. Cinco tentativas erradas bloqueiam por 15 minutos.
+- **Primeiro acesso**: a pessoa informa nome completo, e-mail e matrícula/SIAPE (comparação sem diferenciar maiúsculas, acentos, espaços extras, pontuação e zeros à esquerda) e cria a senha. Só vale para contas **sem senha**. Oito tentativas erradas (login ou primeiro acesso) bloqueiam por 10 minutos.
 - **Esqueci a senha**: somente o ADMIN pode **redefinir o acesso**. A senha é apagada, as sessões são encerradas e a pessoa refaz o primeiro acesso. Um ADMIN não redefine a própria conta. O sistema não usa códigos nem e-mails.
 
 ## Orientação
@@ -25,7 +25,7 @@
 `rascunho` → `submetido` (sem banca e sem evento) / `aguardando_avaliadores` (com evento, sem examinadores) → `aguardando_avaliacoes` → `avaliacoes_concluidas` → `ata_aguardando_geracao` → `ata_gerada` (aguardando o aluno) → `assinaturas_em_andamento` → `documentacao_pendente` (ATA finalizada, falta a declaração assinada) → `concluido`. Cada mudança fica em `historico_estados_trabalho`.
 
 ## Banca e avaliação
-- O orientador integra a banca automaticamente e designa os examinadores (o ADMIN também pode designá-los, com as mesmas regras), em ordem e em **quantidade variável** (pelo menos 1). O mesmo docente não pode aparecer duas vezes.
+- O orientador integra a banca automaticamente e designa os examinadores (o ADMIN também pode designá-los e, diferentemente do orientador, pode alterar a banca e reabrir avaliações mesmo depois de avaliações enviadas ou da ATA gerada: a ATA é cancelada e precisa ser gerada de novo), em ordem e em **quantidade variável** (pelo menos 1). O mesmo docente não pode aparecer duas vezes.
 - Cada avaliador vê e avalia somente os trabalhos para os quais foi designado (inclusive os dos próprios orientandos).
 - Os critérios gerais são copiados para o trabalho (fotografia histórica). O orientador pode criar **critérios extras** só para aquele trabalho. Após a primeira avaliação finalizada, os critérios ficam **congelados**.
 - **Cálculo (regra `media-simples-v1`)**:

@@ -115,8 +115,8 @@ type requisicaoEntrar struct {
 }
 
 const (
-	maximoTentativas = 5
-	tempoBloqueio    = 15 * time.Minute
+	maximoTentativas = 8
+	tempoBloqueio    = 10 * time.Minute
 )
 
 func (s *Servidor) entrar(w http.ResponseWriter, r *http.Request) error {

@@ -54,7 +54,7 @@ Ninguém recebe código ou senha provisória. Quem ainda não tem senha abre **`
 
 Se tudo conferir e a conta ainda não tiver senha, a pessoa cria a senha. O ADMIN inicial é `WSI_EMAIL_ADMIN_INICIAL` (Janio Rosa da Silva, SIAPE 1752938). Docentes do seed sem SIAPE informado precisam que o ADMIN complete o SIAPE em *Usuários → Editar* antes do primeiro acesso.
 
-**Esqueceu a senha?** O ADMIN usa *Usuários → Redefinir acesso* (ícone de cadeado). A senha é apagada, as sessões são encerradas e a pessoa refaz o primeiro acesso. Depois que a senha existe, a tela de primeiro acesso recusa novas tentativas. Cinco tentativas com dados errados bloqueiam a conta por 15 minutos.
+**Esqueceu a senha?** O ADMIN usa *Usuários → Redefinir acesso* (ícone de cadeado). A senha é apagada, as sessões são encerradas e a pessoa refaz o primeiro acesso. Depois que a senha existe, a tela de primeiro acesso recusa novas tentativas. Oito tentativas com dados errados bloqueiam a conta por 10 minutos.
 
 ## Variáveis de ambiente (`.env`)
 

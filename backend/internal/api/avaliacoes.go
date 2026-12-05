@@ -496,6 +496,18 @@ func (s *Servidor) docenteReabrirAvaliacao(w http.ResponseWriter, r *http.Reques
 	if _, err := s.exigirOrientador(r, id); err != nil {
 		return err
 	}
+	return s.reabrirAvaliacao(w, r, id, avaliador, false)
+}
+
+// POST /admin/trabalhos/{id}/avaliacoes/{avaliadorId}/reabrir {motivo} — o ADMIN reabre a avaliação
+// finalizada de qualquer membro da banca, em qualquer situação: se houver ATA, ela é cancelada.
+func (s *Servidor) adminReabrirAvaliacao(w http.ResponseWriter, r *http.Request) error {
+	return s.reabrirAvaliacao(w, r, chi.URLParam(r, "id"), chi.URLParam(r, "avaliadorId"), true)
+}
+
+// reabrirAvaliacao volta a avaliação para rascunho (pendente); o docente precisa enviá-la de novo.
+// cancelarATA=false (orientador): exige que não exista ATA ativa.
+func (s *Servidor) reabrirAvaliacao(w http.ResponseWriter, r *http.Request, id, avaliador string, cancelarATA bool) error {
 	var req struct {
 		Motivo string `json:"motivo"`
 	}
@@ -511,12 +523,22 @@ func (s *Servidor) docenteReabrirAvaliacao(w http.ResponseWriter, r *http.Reques
 		return err
 	}
 	defer tx.Rollback(context.Background())
-	var possuiATA bool
-	if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM atas WHERE trabalho_id = $1 AND estado <> 'cancelada')`, id).Scan(&possuiATA); err != nil {
+	if _, err := tx.Exec(r.Context(), `SELECT id FROM trabalhos WHERE id = $1 FOR UPDATE`, id); err != nil {
 		return err
 	}
-	if possuiATA {
-		return erroConflito("Cancele/reinicie a ATA antes de reabrir uma avaliação.")
+	var cancelada *ataCancelada
+	if cancelarATA {
+		if cancelada, err = cancelarATAAtiva(r.Context(), tx, id, "Avaliação reaberta pelo ADMIN: "+strings.TrimSpace(req.Motivo)); err != nil {
+			return err
+		}
+	} else {
+		var possuiATA bool
+		if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM atas WHERE trabalho_id = $1 AND estado <> 'cancelada')`, id).Scan(&possuiATA); err != nil {
+			return err
+		}
+		if possuiATA {
+			return erroConflito("Cancele/reinicie a ATA antes de reabrir uma avaliação.")
+		}
 	}
 	var notaAnterior *string
 	err = tx.QueryRow(r.Context(), `UPDATE avaliacoes SET estado = 'rascunho', enviada_em = NULL, atualizado_em = now()
@@ -534,12 +556,59 @@ func (s *Servidor) docenteReabrirAvaliacao(w http.ResponseWriter, r *http.Reques
 	if _, err := regras.RecalcularEstadoTrabalho(r.Context(), tx, id, ses.UsuarioID, "Avaliação reaberta: "+req.Motivo); err != nil {
 		return err
 	}
-	if err := s.auditar(r.Context(), tx, r, "reabrir_avaliacao", "trabalho", id,
-		map[string]any{"avaliador": avaliador, "motivo": req.Motivo, "notaAnterior": notaAnterior}); err != nil {
+	dados := map[string]any{"avaliador": avaliador, "motivo": req.Motivo, "notaAnterior": notaAnterior}
+	if cancelada != nil {
+		dados["ataCancelada"], dados["estadoAnteriorATA"] = cancelada.ID, cancelada.EstadoAnterior
+	}
+	if err := s.auditar(r.Context(), tx, r, "reabrir_avaliacao", "trabalho", id, dados); err != nil {
 		return err
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		return err
 	}
-	return responderOK(w, map[string]bool{"ok": true})
+	s.removerArquivosATA(cancelada)
+	return responderOK(w, map[string]any{"ok": true, "ataCancelada": cancelada != nil})
+}
+
+// GET /admin/trabalhos/{id}/avaliacoes — membros ativos da banca e a situação de cada avaliação
+// (sem notas), para o ADMIN reabrir uma avaliação já enviada.
+func (s *Servidor) adminListarAvaliacoes(w http.ResponseWriter, r *http.Request) error {
+	id := chi.URLParam(r, "id")
+	var possuiATA bool
+	err := s.pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM atas WHERE trabalho_id = t.id AND estado <> 'cancelada') FROM trabalhos t WHERE t.id = $1`, id).Scan(&possuiATA)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return erroNaoEncontrado("Trabalho não encontrado.")
+	}
+	if err != nil {
+		return err
+	}
+	rows, err := s.pool.Query(r.Context(), `SELECT mb.docente_id::text, u.nome_completo, mb.papel, mb.ordem, COALESCE(a.estado, 'pendente'),
+		COALESCE(to_char(a.enviada_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI'), '')
+		FROM membros_banca mb JOIN usuarios u ON u.id = mb.docente_id
+		LEFT JOIN avaliacoes a ON a.trabalho_id = mb.trabalho_id AND a.avaliador_id = mb.docente_id
+		WHERE mb.trabalho_id = $1 AND mb.situacao = 'ativo' ORDER BY mb.ordem`, id)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type membro struct {
+		DocenteID string `json:"docenteId"`
+		Nome      string `json:"nome"`
+		Papel     string `json:"papel"`
+		Ordem     int    `json:"ordem"`
+		Estado    string `json:"estado"` // pendente | rascunho | finalizada
+		EnviadaEm string `json:"enviadaEm"`
+	}
+	membros := []membro{}
+	for rows.Next() {
+		var m membro
+		if err := rows.Scan(&m.DocenteID, &m.Nome, &m.Papel, &m.Ordem, &m.Estado, &m.EnviadaEm); err != nil {
+			return err
+		}
+		membros = append(membros, m)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return responderOK(w, map[string]any{"possuiAta": possuiATA, "membros": membros})
 }
