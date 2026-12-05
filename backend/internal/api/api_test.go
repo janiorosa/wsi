@@ -517,13 +517,29 @@ func TestAdminReabreAvaliacaoETrocaBancaComATA(t *testing.T) {
 	// Banca trocada pelo ADMIN mesmo com avaliação já enviada (a do orientador continua).
 	s.avaliar(s.ex1, trabalhoID, 85, 85)
 	s.admin.ok("PUT", "/admin/trabalhos/"+trabalhoID+"/banca", map[string]any{"examinadores": []string{s.ex2ID}, "motivo": "Examinador substituído"})
-	var restantes int
-	s.a.pool.QueryRow(context.Background(), `SELECT count(*) FROM avaliacoes WHERE trabalho_id = $1 AND avaliador_id = $2`, trabalhoID, s.ex1ID).Scan(&restantes)
-	if restantes != 0 {
-		t.Fatal("a avaliação do examinador removido deveria ser descartada")
+	var estadoEx1 string
+	s.a.pool.QueryRow(context.Background(), `SELECT estado FROM avaliacoes WHERE trabalho_id = $1 AND avaliador_id = $2`, trabalhoID, s.ex1ID).Scan(&estadoEx1)
+	if estadoEx1 != "excluida" {
+		t.Fatalf("a avaliação do examinador retirado deveria ficar \"excluida\": %q", estadoEx1)
+	}
+	excluida := false
+	for _, mb := range lista(m(s.admin.ok("GET", "/admin/trabalhos/"+trabalhoID+"/avaliacoes", nil))["membros"]) {
+		excluida = excluida || (m(mb)["docenteId"] == s.ex1ID && m(mb)["estado"] == "excluida" && m(mb)["papel"] == "removido")
+	}
+	if !excluida {
+		t.Fatal("o ADMIN deveria ver a avaliação excluída")
+	}
+	// Nota final: somente a banca atual (orientador 90 + examinador 2 70); os 85 do retirado não contam.
+	resp = m(s.avaliar(s.ex2, trabalhoID, 70, 70))
+	if resp["ataId"] == nil {
+		t.Fatalf("a ATA deveria ser colocada na fila com a nova banca: %v", resp)
+	}
+	var notaFinal string
+	s.a.pool.QueryRow(context.Background(), `SELECT nota_final::text FROM atas WHERE trabalho_id = $1 AND estado <> 'cancelada'`, trabalhoID).Scan(&notaFinal)
+	if notaFinal != "80.00" {
+		t.Fatalf("nota final deveria considerar somente a banca atual: %s", notaFinal)
 	}
 	// O orientador continua sem poder remover examinador que já enviou a avaliação.
-	s.avaliar(s.ex2, trabalhoID, 70, 70)
 	if status, _ := s.orientador.req("PUT", "/docente/trabalhos/"+trabalhoID+"/banca", map[string]any{"examinadores": []string{s.ex1ID}}); status != 409 {
 		t.Fatalf("orientador não remove examinador com avaliação enviada: %d", status)
 	}

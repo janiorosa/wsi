@@ -906,7 +906,7 @@ paths:
   /admin/trabalhos/{id}/banca:
     put:
       tags: [admin]
-      summary: "Designa os examinadores {examinadores: [docenteId, ...], motivo} de qualquer trabalho em qualquer situação (o orientador integra a banca); se houver ATA, exige motivo e a cancela; avaliação enviada de examinador removido é descartada"
+      summary: "Designa os examinadores {examinadores: [docenteId, ...], motivo} de qualquer trabalho em qualquer situação (o orientador integra a banca); se houver ATA, exige motivo e a cancela; avaliação enviada de examinador retirado passa a excluida (fora da nota final)"
       parameters:
         - name: id
           in: path
@@ -925,7 +925,7 @@ paths:
   /admin/trabalhos/{id}/avaliacoes:
     get:
       tags: [admin]
-      summary: "Membros da banca e situação de cada avaliação (pendente, rascunho, finalizada), sem notas; possuiAta"
+      summary: "Membros da banca e situação de cada avaliação (pendente, rascunho, finalizada; excluida para docentes retirados), sem notas; possuiAta"
       parameters:
         - name: id
           in: path

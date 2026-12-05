@@ -79,7 +79,7 @@ export function Trabalhos() {
   );
 }
 
-interface MembroAvaliacao { docenteId: string; nome: string; papel: 'orientador' | 'examinador'; ordem: number; estado: 'pendente' | 'rascunho' | 'finalizada'; enviadaEm: string }
+interface MembroAvaliacao { docenteId: string; nome: string; papel: 'orientador' | 'examinador' | 'removido'; ordem: number; estado: 'pendente' | 'rascunho' | 'finalizada' | 'excluida'; enviadaEm: string }
 
 // O ADMIN vê a situação das avaliações (sem notas), reabre qualquer avaliação enviada e altera a banca
 // em qualquer situação. Se houver ATA (mesmo assinada), ela é cancelada e precisará ser gerada de novo.
@@ -119,9 +119,9 @@ function DialogoBancaAdmin({ trabalho, aoFechar }: { trabalho: TrabalhoAdmin; ao
               <TableHead><TableRow><TableCell>Membro</TableCell><TableCell>Papel</TableCell><TableCell>Avaliação</TableCell><TableCell /></TableRow></TableHead>
               <TableBody>
                 {data.membros.map((m) => (
-                  <TableRow key={m.docenteId}>
+                  <TableRow key={`${m.papel}-${m.docenteId}`} sx={m.estado === 'excluida' ? { opacity: 0.6 } : undefined}>
                     <TableCell>{m.nome}</TableCell>
-                    <TableCell>{m.papel === 'orientador' ? 'Orientador' : `Examinador ${m.ordem}`}</TableCell>
+                    <TableCell>{m.papel === 'orientador' ? 'Orientador' : m.papel === 'removido' ? 'Retirado da banca' : `Examinador ${m.ordem}`}</TableCell>
                     <TableCell>
                       <EstadoChip estado={m.estado} rotulo={rotulo(estadosAvaliacao, m.estado)} />
                       {m.enviadaEm && <Typography variant="caption" display="block">enviada em {m.enviadaEm}</Typography>}
@@ -136,7 +136,7 @@ function DialogoBancaAdmin({ trabalho, aoFechar }: { trabalho: TrabalhoAdmin; ao
           </Box>
         )}
         <Alert severity="info" sx={{ mb: 2 }}>
-          O orientador ({trabalho.orientador}) integra a banca automaticamente. Ao remover um examinador que já enviou a avaliação, essa avaliação é descartada (a nota fica registrada na auditoria).
+          O orientador ({trabalho.orientador}) integra a banca automaticamente. Ao retirar um examinador que já enviou a avaliação, ela fica como <strong>Excluída</strong> e não entra na nota final: contam somente as notas dos membros atuais da banca.
         </Alert>
         {data?.possuiAta && (
           <>

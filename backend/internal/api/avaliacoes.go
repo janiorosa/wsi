@@ -571,7 +571,8 @@ func (s *Servidor) reabrirAvaliacao(w http.ResponseWriter, r *http.Request, id, 
 }
 
 // GET /admin/trabalhos/{id}/avaliacoes — membros ativos da banca e a situação de cada avaliação
-// (sem notas), para o ADMIN reabrir uma avaliação já enviada.
+// (sem notas), para o ADMIN reabrir uma avaliação já enviada; inclui as avaliações excluídas
+// (docentes retirados da banca), que não contam na nota final.
 func (s *Servidor) adminListarAvaliacoes(w http.ResponseWriter, r *http.Request) error {
 	id := chi.URLParam(r, "id")
 	var possuiATA bool
@@ -586,7 +587,13 @@ func (s *Servidor) adminListarAvaliacoes(w http.ResponseWriter, r *http.Request)
 		COALESCE(to_char(a.enviada_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI'), '')
 		FROM membros_banca mb JOIN usuarios u ON u.id = mb.docente_id
 		LEFT JOIN avaliacoes a ON a.trabalho_id = mb.trabalho_id AND a.avaliador_id = mb.docente_id
-		WHERE mb.trabalho_id = $1 AND mb.situacao = 'ativo' ORDER BY mb.ordem`, id)
+		WHERE mb.trabalho_id = $1 AND mb.situacao = 'ativo'
+		UNION ALL
+		SELECT a.avaliador_id::text, u.nome_completo, 'removido', 1000, a.estado,
+		COALESCE(to_char(a.enviada_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI'), '')
+		FROM avaliacoes a JOIN usuarios u ON u.id = a.avaliador_id
+		WHERE a.trabalho_id = $1 AND a.estado = 'excluida'
+		ORDER BY 4, 2`, id)
 	if err != nil {
 		return err
 	}
@@ -594,9 +601,9 @@ func (s *Servidor) adminListarAvaliacoes(w http.ResponseWriter, r *http.Request)
 	type membro struct {
 		DocenteID string `json:"docenteId"`
 		Nome      string `json:"nome"`
-		Papel     string `json:"papel"`
+		Papel     string `json:"papel"`  // orientador | examinador | removido (retirado da banca)
 		Ordem     int    `json:"ordem"`
-		Estado    string `json:"estado"` // pendente | rascunho | finalizada
+		Estado    string `json:"estado"` // pendente | rascunho | finalizada | excluida
 		EnviadaEm string `json:"enviadaEm"`
 	}
 	membros := []membro{}

@@ -378,7 +378,7 @@ Avaliação de cada membro da banca; nota calculada e versão da regra.
 | `id` | uuid PRIMARY KEY DEFAULT gen_random_uuid() |
 | `trabalho_id` | uuid NOT NULL REFERENCES trabalhos(id) |
 | `avaliador_id` | uuid NOT NULL REFERENCES usuarios(id) |
-| `estado` | text NOT NULL DEFAULT 'rascunho' CHECK (estado IN ('rascunho', 'finalizada')) |
+| `estado` | text NOT NULL DEFAULT 'rascunho' CHECK (estado IN ('rascunho', 'finalizada', 'excluida')) — excluida: docente retirado da banca pelo ADMIN (migração 0004), fora da nota final |
 | `nota_calculada` | numeric(5,2) CHECK (nota_calculada BETWEEN 0 AND 100) |
 | `enviada_em` | timestamptz |
 | `versao_regra` | text NOT NULL DEFAULT '' |

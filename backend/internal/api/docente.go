@@ -479,7 +479,7 @@ func (s *Servidor) docenteDefinirBanca(w http.ResponseWriter, r *http.Request) e
 
 // PUT /admin/trabalhos/{id}/banca {examinadores, motivo} — o ADMIN designa a banca de qualquer trabalho
 // (o orientador do trabalho integra a banca automaticamente) em qualquer situação: a ATA ativa, se houver,
-// é cancelada, e examinadores removidos podem ter avaliação já enviada (ela é descartada e fica na auditoria).
+// é cancelada, e examinadores removidos podem ter avaliação já enviada (ela passa a "excluida", fora da nota final).
 func (s *Servidor) adminDefinirBanca(w http.ResponseWriter, r *http.Request) error {
 	id := chi.URLParam(r, "id")
 	var orientadorID *string
@@ -546,7 +546,7 @@ func (s *Servidor) definirBanca(w http.ResponseWriter, r *http.Request, id, orie
 		}
 	}
 	// Examinadores removidos: para o orientador, não podem ter avaliação finalizada. O ADMIN pode removê-los
-	// mesmo assim; as avaliações enviadas são descartadas e as notas ficam registradas na auditoria.
+	// mesmo assim; a avaliação enviada passa a "excluida" (fica registrada, fora da nota final).
 	descartadas := map[string]any{}
 	rows, err := tx.Query(ctx, `SELECT mb.docente_id::text, COALESCE(a.nota_calculada::text, '') FROM membros_banca mb
 		JOIN avaliacoes a ON a.trabalho_id = mb.trabalho_id AND a.avaliador_id = mb.docente_id
@@ -580,9 +580,19 @@ func (s *Servidor) definirBanca(w http.ResponseWriter, r *http.Request, id, orie
 			return err
 		}
 	}
+	if _, err := tx.Exec(ctx, `UPDATE avaliacoes a SET estado = 'excluida', atualizado_em = now() FROM membros_banca mb
+		WHERE mb.trabalho_id = $1 AND mb.situacao = 'ativo' AND mb.papel = 'examinador' AND a.trabalho_id = mb.trabalho_id
+		  AND a.avaliador_id = mb.docente_id AND a.estado = 'finalizada' AND NOT (mb.docente_id::text = ANY($2::text[]))`, id, req.Examinadores); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM avaliacoes a USING membros_banca mb
 		WHERE mb.trabalho_id = $1 AND mb.situacao = 'ativo' AND mb.papel = 'examinador' AND a.trabalho_id = mb.trabalho_id
-		  AND a.avaliador_id = mb.docente_id AND NOT (mb.docente_id::text = ANY($2::text[]))`, id, req.Examinadores); err != nil {
+		  AND a.avaliador_id = mb.docente_id AND a.estado = 'rascunho' AND NOT (mb.docente_id::text = ANY($2::text[]))`, id, req.Examinadores); err != nil {
+		return err
+	}
+	// Docente que volta à banca: a avaliação excluída volta a rascunho e precisa ser enviada de novo.
+	if _, err := tx.Exec(ctx, `UPDATE avaliacoes SET estado = 'rascunho', nota_calculada = NULL, enviada_em = NULL, atualizado_em = now()
+		WHERE trabalho_id = $1 AND estado = 'excluida' AND avaliador_id::text = ANY($2::text[])`, id, req.Examinadores); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE membros_banca SET situacao = 'removido' WHERE trabalho_id = $1 AND papel = 'examinador' AND situacao = 'ativo'
@@ -618,7 +628,7 @@ func (s *Servidor) definirBanca(w http.ResponseWriter, r *http.Request, id, orie
 		dados["motivo"] = strings.TrimSpace(req.Motivo)
 	}
 	if len(descartadas) > 0 {
-		dados["avaliacoesDescartadas"] = descartadas
+		dados["avaliacoesExcluidas"] = descartadas
 	}
 	if cancelada != nil {
 		dados["ataCancelada"], dados["estadoAnteriorATA"] = cancelada.ID, cancelada.EstadoAnterior

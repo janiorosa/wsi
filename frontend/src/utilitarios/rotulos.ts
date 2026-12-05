@@ -49,6 +49,7 @@ export const estadosAvaliacao: Record<string, string> = {
   pendente: 'Pendente',
   rascunho: 'Rascunho salvo',
   finalizada: 'Finalizada',
+  excluida: 'Excluída (fora da nota)',
 };
 
 export type Tom = 'default' | 'primary' | 'success' | 'warning' | 'error' | 'info';
@@ -57,7 +58,7 @@ export function tomDoEstado(estado: string): Tom {
   if (['concluido', 'finalizada', 'publicado', 'concluida', 'aprovado', 'ativo', 'incluido'].includes(estado)) return 'success';
   if (['falhou', 'cancelado', 'rejeitado', 'invalido', 'bloqueado'].includes(estado)) return 'error';
   if (['documentacao_pendente', 'aguardando_revisao', 'pendente', 'ausente', 'aguardando_primeiro_acesso'].includes(estado)) return 'warning';
-  if (['rascunho', 'substituido', 'encerrado'].includes(estado)) return 'default';
+  if (['rascunho', 'substituido', 'encerrado', 'excluida'].includes(estado)) return 'default';
   return 'info';
 }
 

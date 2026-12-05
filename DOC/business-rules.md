@@ -25,7 +25,7 @@
 `rascunho` → `submetido` (sem banca e sem evento) / `aguardando_avaliadores` (com evento, sem examinadores) → `aguardando_avaliacoes` → `avaliacoes_concluidas` → `ata_aguardando_geracao` → `ata_gerada` (aguardando o aluno) → `assinaturas_em_andamento` → `documentacao_pendente` (ATA finalizada, falta a declaração assinada) → `concluido`. Cada mudança fica em `historico_estados_trabalho`.
 
 ## Banca e avaliação
-- O orientador integra a banca automaticamente e designa os examinadores (o ADMIN também pode designá-los e, diferentemente do orientador, pode alterar a banca e reabrir avaliações mesmo depois de avaliações enviadas ou da ATA gerada: a ATA é cancelada e precisa ser gerada de novo), em ordem e em **quantidade variável** (pelo menos 1). O mesmo docente não pode aparecer duas vezes.
+- O orientador integra a banca automaticamente e designa os examinadores (o ADMIN também pode designá-los e, diferentemente do orientador, pode alterar a banca e reabrir avaliações mesmo depois de avaliações enviadas ou da ATA gerada: a ATA é cancelada e precisa ser gerada de novo; a avaliação de examinador retirado fica “excluída” e não entra na nota final), em ordem e em **quantidade variável** (pelo menos 1). O mesmo docente não pode aparecer duas vezes.
 - Cada avaliador vê e avalia somente os trabalhos para os quais foi designado (inclusive os dos próprios orientandos).
 - Os critérios gerais são copiados para o trabalho (fotografia histórica). O orientador pode criar **critérios extras** só para aquele trabalho. Após a primeira avaliação finalizada, os critérios ficam **congelados**.
 - **Cálculo (regra `media-simples-v1`)**:
